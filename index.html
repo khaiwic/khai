@@ -42,10 +42,12 @@
 
         /* Camera Preview */
         #camera-preview {
+            display: none;
             position: absolute; top: 15px; right: 15px;
-            width: 120px; height: 90px;
-            border: 2px solid rgba(255,0,0,0.5); 
-            transform: scaleX(-1); opacity: 0.6; border-radius: 8px;
+            border: 1.5px solid rgba(255, 215, 0, 0.55);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
+            transform: scaleX(-1); opacity: 0.9;
+            border-radius: 14px; background: #000; z-index: 120;
         }
         
         #copyright {
@@ -83,7 +85,7 @@
 
     <div id="canvas-container"></div>
     <video class="input_video" playsinline autoplay muted style="display:none"></video>
-    <canvas id="camera-preview" width="120" height="90"></canvas>
+    <canvas id="camera-preview"></canvas>
 
     <script>
         // ==========================================
@@ -93,13 +95,96 @@
         let bgMusic = new Audio(MUSIC_URL);
         bgMusic.loop = true; bgMusic.volume = 1.0;
 
+        const GITHUB_OWNER = 'khaiwic';
+        const GITHUB_REPO = 'khai';
+        const PHOTOS_DIR = 'photos';
+        const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|avif)$/i;
+
         const loader = new THREE.TextureLoader();
-        const photoFiles = [
-            './image1.jpeg', './image2.jpeg', './image3.jpeg', './image4.jpeg', './image5.jpeg',
-            './image6.jpeg', './image7.jpeg', './image8.jpeg', './image9.jpeg', './image10.jpeg'
-        ];
-        const photoTextures = [];
-        photoFiles.forEach((f, i) => photoTextures[i] = loader.load(f));
+        loader.setCrossOrigin('anonymous');
+
+        function naturalSortNames(a, b) {
+            return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+        }
+
+        async function loadPhotosManifestFallback() {
+            try {
+                const res = await fetch(`./photos.json?t=${Date.now()}`, { cache: 'no-store' });
+                if (!res.ok) return [];
+                const list = await res.json();
+                if (!Array.isArray(list)) return [];
+                return list
+                    .filter(item => typeof item === 'string' && IMAGE_EXT_RE.test(item))
+                    .map(item => {
+                        const cleanName = item.replace(/^\.\//, '').replace(/^photos\//, '');
+                        return { url: `./${PHOTOS_DIR}/${encodeURIComponent(cleanName)}`, fallbackUrl: null };
+                    });
+            } catch (err) {
+                console.warn('Fallback photos.json failed:', err);
+                return [];
+            }
+        }
+
+        async function discoverPhotos() {
+            if (location.hostname.endsWith('github.io')) {
+                try {
+                    const apiUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${PHOTOS_DIR}`;
+                    const res = await fetch(apiUrl, { cache: 'no-store' });
+                    if (res.ok) {
+                        const items = await res.json();
+                        if (Array.isArray(items)) {
+                            const entries = items
+                                .filter(item => item && item.type === 'file' && IMAGE_EXT_RE.test(item.name))
+                                .sort((a, b) => naturalSortNames(a.name, b.name))
+                                .map(item => ({
+                                    url: `./${PHOTOS_DIR}/${encodeURIComponent(item.name)}`,
+                                    fallbackUrl: item.download_url || null
+                                }));
+                            if (entries.length > 0) return entries;
+                        }
+                    }
+                } catch (err) {
+                    console.warn('GitHub API photo discovery failed, falling back:', err);
+                }
+                return loadPhotosManifestFallback();
+            }
+
+            try {
+                const res = await fetch(`./${PHOTOS_DIR}/?t=${Date.now()}`, { cache: 'no-store' });
+                if (res.ok) {
+                    const html = await res.text();
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
+                    const seen = new Set();
+                    const names = [];
+                    doc.querySelectorAll('a[href]').forEach(a => {
+                        let href = a.getAttribute('href') || '';
+                        href = href.split('#')[0].split('?')[0];
+                        if (!href || href === '../' || href === './' || href.endsWith('/')) return;
+                        const segments = href.replace(/^\.\//, '').split('/').filter(Boolean);
+                        const rawName = segments[segments.length - 1];
+                        if (!rawName) return;
+                        let decodedName = rawName;
+                        try { decodedName = decodeURIComponent(rawName); } catch (_) {}
+                        if (IMAGE_EXT_RE.test(decodedName) && !seen.has(decodedName)) {
+                            seen.add(decodedName);
+                            names.push(decodedName);
+                        }
+                    });
+                    names.sort(naturalSortNames);
+                    if (names.length > 0) {
+                        return names.map(name => ({
+                            url: `./${PHOTOS_DIR}/${encodeURIComponent(name)}`,
+                            fallbackUrl: null
+                        }));
+                    }
+                }
+            } catch (err) {
+                console.warn('Local directory listing photo discovery failed, falling back:', err);
+            }
+            return loadPhotosManifestFallback();
+        }
+
+        const photoListPromise = discoverPhotos();
 
         function createCustomTexture(type) {
             const canvas = document.createElement('canvas');
@@ -180,7 +265,9 @@
             groupRed = createParticleSystem('red', CONFIG.redCount, 3.5); 
             groupGift = createParticleSystem('gift', CONFIG.giftCount, 3.0); 
 
-            createPhotos();
+            photoListPromise
+                .then(createPhotos)
+                .catch(err => console.warn('Failed to initialize photos:', err));
             createDecorations();
             animate();
         }
@@ -272,21 +359,53 @@
             return points;
         }
 
-        function createPhotos() {
-            const geo = new THREE.PlaneGeometry(8, 8);
-            const borderGeo = new THREE.PlaneGeometry(9, 9); 
-            const borderMat = new THREE.MeshBasicMaterial({ color: 0xFFD700 }); 
+        function applyPhotoTexture(mesh, border, tex) {
+            const img = tex.image;
+            const w = (img && (img.naturalWidth || img.width)) || 1;
+            const h = (img && (img.naturalHeight || img.height)) || 1;
+            const aspect = w / h;
+            const maxDim = 8;
+            const pw = aspect >= 1 ? maxDim : maxDim * aspect;
+            const ph = aspect >= 1 ? maxDim / aspect : maxDim;
 
-            for(let i=0; i<photoFiles.length; i++) {
-                const mat = new THREE.MeshBasicMaterial({ map: photoTextures[i], side: THREE.DoubleSide });
-                const mesh = new THREE.Mesh(geo, mat);
-                const border = new THREE.Mesh(borderGeo, borderMat);
-                border.position.z = -0.1; 
+            mesh.geometry.dispose();
+            mesh.geometry = new THREE.PlaneGeometry(pw, ph);
+            border.geometry.dispose();
+            border.geometry = new THREE.PlaneGeometry(pw + 0.8, ph + 0.8);
+
+            tex.minFilter = THREE.LinearFilter;
+            tex.generateMipmaps = false;
+            mesh.material.map = tex;
+            mesh.material.needsUpdate = true;
+        }
+
+        function createPhotos(entries) {
+            if (!Array.isArray(entries) || entries.length === 0) return;
+
+            const borderMat = new THREE.MeshBasicMaterial({ color: 0xFFD700 });
+
+            entries.forEach((entry) => {
+                const mat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, side: THREE.DoubleSide });
+                const mesh = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), mat);
+                const border = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 8.8), borderMat);
+                border.position.z = -0.1;
                 mesh.add(border);
-                mesh.visible = false; mesh.scale.set(0,0,0);
+                mesh.visible = false;
+                mesh.scale.set(0, 0, 0);
                 scene.add(mesh);
                 photoMeshes.push(mesh);
-            }
+
+                loader.load(
+                    entry.url,
+                    (tex) => applyPhotoTexture(mesh, border, tex),
+                    undefined,
+                    () => {
+                        if (entry.fallbackUrl) {
+                            loader.load(entry.fallbackUrl, (tex) => applyPhotoTexture(mesh, border, tex));
+                        }
+                    }
+                );
+            });
         }
 
         function createDecorations() {
@@ -418,12 +537,6 @@
             updateParticleGroup(groupRed, 'red', state, speed, handRotY, time);
             updateParticleGroup(groupGift, 'gift', state, speed, handRotY, time);
 
-            photoMeshes.forEach((mesh, i) => {
-                if(!mesh.material.map && photoTextures[i]) {
-                    mesh.material.map = photoTextures[i]; mesh.material.needsUpdate = true;
-                }
-            });
-
             if (state === 'TREE') {
                 titleMesh.visible = true; starMesh.visible = true; loveMesh.visible = false;
                 titleMesh.scale.lerp(new THREE.Vector3(1,1,1), 0.1);
@@ -439,40 +552,81 @@
 
             } else if (state === 'EXPLODE') {
                 titleMesh.visible = false; starMesh.visible = false; loveMesh.visible = false;
-                const baseAngle = groupGold.rotation.y; 
-                const angleStep = (Math.PI * 2) / photoMeshes.length;
-                let bestIdx = 0; let maxZ = -999;
-                photoMeshes.forEach((mesh, i) => {
-                    mesh.visible = true;
-                    const angle = baseAngle + i * angleStep;
-                    const x = Math.sin(angle) * CONFIG.photoOrbitRadius;
-                    const z = Math.cos(angle) * CONFIG.photoOrbitRadius;
-                    const y = Math.sin(time + i) * 3; 
-                    mesh.position.lerp(new THREE.Vector3(x, y, z), 0.1);
-                    mesh.lookAt(camera.position);
-                    if (z > maxZ) { maxZ = z; bestIdx = i; }
-                    if (z > 5) { 
-                        const ds = 1.0 + (z/CONFIG.photoOrbitRadius)*0.8; 
-                        mesh.scale.lerp(new THREE.Vector3(ds, ds, ds), 0.1);
-                    } else {
-                        mesh.scale.lerp(new THREE.Vector3(0.6, 0.6, 0.6), 0.1);
-                    }
-                });
-                selectedIndex = bestIdx;
+                if (photoMeshes.length > 0) {
+                    const baseAngle = groupGold.rotation.y; 
+                    const angleStep = (Math.PI * 2) / photoMeshes.length;
+                    const orbitR = Math.max(CONFIG.photoOrbitRadius, photoMeshes.length * 2.5);
+                    let bestIdx = 0; let maxZ = -999;
+                    photoMeshes.forEach((mesh, i) => {
+                        mesh.visible = true;
+                        const angle = baseAngle + i * angleStep;
+                        const x = Math.sin(angle) * orbitR;
+                        const z = Math.cos(angle) * orbitR;
+                        const y = Math.sin(time + i) * 3; 
+                        mesh.position.lerp(new THREE.Vector3(x, y, z), 0.1);
+                        mesh.lookAt(camera.position);
+                        if (z > maxZ) { maxZ = z; bestIdx = i; }
+                        if (z > 5) { 
+                            const ds = 1.0 + (z / orbitR) * 0.8; 
+                            mesh.scale.lerp(new THREE.Vector3(ds, ds, ds), 0.1);
+                        } else {
+                            mesh.scale.lerp(new THREE.Vector3(0.6, 0.6, 0.6), 0.1);
+                        }
+                    });
+                    selectedIndex = bestIdx;
+                }
 
             } else if (state === 'PHOTO') {
                 loveMesh.visible = false;
-                photoMeshes.forEach((mesh, i) => {
-                    if (i === selectedIndex) {
-                        mesh.position.lerp(new THREE.Vector3(0, 0, 60), 0.1);
-                        mesh.scale.lerp(new THREE.Vector3(5, 5, 5), 0.1);
-                        mesh.lookAt(camera.position); mesh.rotation.z = 0;
-                    } else {
-                        mesh.scale.lerp(new THREE.Vector3(0,0,0), 0.1);
-                    }
-                });
+                if (photoMeshes.length > 0) {
+                    const zoomScale = Math.min(4.8, (46 * Math.min(1, camera.aspect) * 0.82) / 8);
+                    photoMeshes.forEach((mesh, i) => {
+                        if (i === selectedIndex) {
+                            mesh.visible = true;
+                            mesh.position.lerp(new THREE.Vector3(0, 0, 60), 0.1);
+                            mesh.scale.lerp(new THREE.Vector3(zoomScale, zoomScale, zoomScale), 0.1);
+                            mesh.lookAt(camera.position); mesh.rotation.z = 0;
+                        } else {
+                            mesh.scale.lerp(new THREE.Vector3(0,0,0), 0.1);
+                        }
+                    });
+                }
             }
             renderer.render(scene, camera);
+        }
+
+        function drawCameraPreview(canvas, ctx, img) {
+            const srcW = img.videoWidth || img.width || 640;
+            const srcH = img.videoHeight || img.height || 480;
+            const srcRatio = srcW / srcH;
+            const targetRatio = Math.max(0.65, Math.min(1.78, srcRatio));
+
+            const maxSide = window.innerWidth < 600 ? 120 : 180;
+            const dispW = targetRatio >= 1 ? maxSide : Math.round(maxSide * targetRatio);
+            const dispH = targetRatio >= 1 ? Math.round(maxSide / targetRatio) : maxSide;
+
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const backingW = Math.round(dispW * dpr);
+            const backingH = Math.round(dispH * dpr);
+
+            if (canvas.width !== backingW) canvas.width = backingW;
+            if (canvas.height !== backingH) canvas.height = backingH;
+            if (canvas.style.width !== `${dispW}px`) canvas.style.width = `${dispW}px`;
+            if (canvas.style.height !== `${dispH}px`) canvas.style.height = `${dispH}px`;
+            if (canvas.style.display !== 'block') canvas.style.display = 'block';
+
+            const canvasRatio = canvas.width / canvas.height;
+            let sx = 0, sy = 0, sw = srcW, sh = srcH;
+            if (srcRatio > canvasRatio) {
+                sw = srcH * canvasRatio;
+                sx = (srcW - sw) / 2;
+            } else if (srcRatio < canvasRatio) {
+                sh = srcW / canvasRatio;
+                sy = (srcH - sh) / 2;
+            }
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
         }
 
         function showCameraNotice() {
@@ -520,8 +674,9 @@
                 hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
 
                 hands.onResults(results => {
-                    ctx.clearRect(0, 0, canvas.width, canvas.height);
-                    ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
+                    if (results.image) {
+                        drawCameraPreview(canvas, ctx, results.image);
+                    }
 
                     const hadHand = hasHand;
                     hasHand = results.multiHandLandmarks.length > 0;
@@ -556,7 +711,7 @@
                 });
 
                 const cameraUtils = new Camera(video, {
-                    onFrame: async () => { await hands.send({image: video}); }, width: 320, height: 240
+                    onFrame: async () => { await hands.send({image: video}); }, width: 640, height: 480
                 });
                 const startPromise = cameraUtils.start();
                 if (startPromise && typeof startPromise.catch === 'function') {
