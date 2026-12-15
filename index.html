@@ -4,101 +4,781 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Magic Christmas</title>
-    
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,700&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
+
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
 
     <style>
-        body { margin: 0; overflow: hidden; background-color: #000000; font-family: 'Segoe UI', sans-serif; }
-        #canvas-container { width: 100%; height: 100vh; display: block; }
-        
-        /* UI Center */
-        #ui-layer {
-            position: absolute; bottom: 30px; width: 100%;
-            text-align: center; pointer-events: none; z-index: 100;
-        }
-        
-        /* Guide text */
-        .guide { 
-            color: rgba(255, 255, 255, 0.75); 
-            font-size: 13px; 
-            margin-bottom: 20px; 
-            text-shadow: 0 2px 4px black;
-            line-height: 1.5;
+        :root {
+            --bg-top: #061022;
+            --bg-mid: #112240;
+            --bg-glow: #3a1622;
+            --gold: #f6d38b;
+            --gold-bright: #ffe6a3;
+            --crimson: #b71c1c;
+            --crimson-soft: rgba(183, 28, 28, 0.35);
+            --pine: #1e6b43;
+            --card-bg: linear-gradient(155deg, rgba(46, 14, 24, 0.84), rgba(16, 26, 40, 0.88));
+            --pill-bg: rgba(36, 12, 20, 0.74);
+            --text-main: #fff8ee;
+            --text-muted: rgba(255, 244, 224, 0.74);
         }
 
-        button {
-            pointer-events: auto; cursor: pointer;
-            background: linear-gradient(to bottom, #D32F2F, #8B0000); 
-            color: #FFF; border: 2px solid #FFD700;
-            padding: 15px 50px; border-radius: 30px; 
-            font-weight: 800; font-size: 16px;
-            box-shadow: 0 0 30px rgba(255, 0, 0, 0.6);
-            animation: pulse 1.5s infinite;
+        * {
+            box-sizing: border-box;
         }
-        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+
+        html, body {
+            margin: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Quicksand', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            color: var(--text-main);
+            background-color: var(--bg-top);
+            background-image:
+                radial-gradient(ellipse 72% 55% at 50% 88%, rgba(112, 34, 48, 0.42) 0%, rgba(58, 22, 34, 0.18) 45%, transparent 78%),
+                radial-gradient(ellipse 65% 42% at 50% 18%, rgba(28, 72, 112, 0.35) 0%, transparent 72%),
+                linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 56%, var(--bg-glow) 100%);
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #aurora-layer {
+            position: fixed;
+            inset: -15%;
+            pointer-events: none;
+            z-index: 1;
+            opacity: 0.28;
+            filter: blur(52px);
+            background:
+                radial-gradient(ellipse 48% 28% at 24% 22%, rgba(46, 196, 134, 0.42), transparent 70%),
+                radial-gradient(ellipse 46% 24% at 72% 28%, rgba(246, 211, 139, 0.26), transparent 72%),
+                radial-gradient(ellipse 52% 26% at 52% 16%, rgba(216, 56, 86, 0.28), transparent 74%);
+            animation: auroraDrift 22s ease-in-out infinite alternate;
+        }
+
+        @keyframes auroraDrift {
+            0% { transform: translate3d(-3%, -2%, 0) scale(1); }
+            50% { transform: translate3d(2%, 2%, 0) scale(1.06); }
+            100% { transform: translate3d(-1%, 3%, 0) scale(1.02); }
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            z-index: 2;
+        }
+
+        /* Status Pill */
+        #status-pill {
+            position: fixed;
+            top: 14px;
+            left: 14px;
+            z-index: 130;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 14px;
+            border-radius: 999px;
+            background: var(--pill-bg);
+            border: 1px solid rgba(246, 211, 139, 0.42);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--gold-bright);
+            letter-spacing: 0.2px;
+            max-width: calc(100vw - 160px);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Camera / Info Toast */
+        #error-log {
+            display: none;
+            position: fixed;
+            top: 56px;
+            left: 14px;
+            z-index: 200;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 14px;
+            max-width: min(390px, calc(100vw - 28px));
+            border-radius: 14px;
+            background: rgba(42, 16, 24, 0.9);
+            border: 1px solid rgba(246, 211, 139, 0.45);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+            backdrop-filter: blur(12px);
+            color: var(--gold-bright);
+            font-size: 12.5px;
+            line-height: 1.45;
+        }
+
+        #error-log.visible {
+            display: flex;
+        }
+
+        .toast-close {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(246, 211, 139, 0.3);
+            color: var(--text-main);
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            flex-shrink: 0;
+            cursor: pointer;
+            font-size: 14px;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+        }
 
         /* Camera Preview */
         #camera-preview {
             display: none;
-            position: absolute; top: 15px; right: 15px;
-            border: 1.5px solid rgba(255, 215, 0, 0.55);
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
-            transform: scaleX(-1); opacity: 0.9;
-            border-radius: 14px; background: #000; z-index: 120;
+            position: fixed;
+            top: 14px;
+            right: 14px;
+            border: 1.5px solid rgba(246, 211, 139, 0.55);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+            transform: scaleX(-1);
+            opacity: 0.92;
+            border-radius: 14px;
+            background: #09121e;
+            z-index: 120;
         }
-        
-        #copyright {
-            position: absolute;
-            bottom: 10px;
-            right: 15px;
-            color: rgba(255, 255, 255, 0.3);
+
+        /* Cozy Customize Panel */
+        #customize-panel {
+            position: fixed;
+            left: 50%;
+            bottom: 18px;
+            transform: translateX(-50%);
+            z-index: 150;
+            width: min(520px, calc(100vw - 24px));
+            max-height: calc(100vh - 76px);
+            overflow-y: auto;
+            padding: 16px 18px 16px;
+            border-radius: 22px;
+            background: var(--card-bg);
+            border: 1px solid rgba(246, 211, 139, 0.44);
+            box-shadow:
+                0 18px 48px rgba(0, 0, 0, 0.58),
+                0 0 36px rgba(183, 28, 28, 0.24),
+                inset 0 1px 0 rgba(255, 248, 230, 0.16);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            transition: opacity 0.25s ease, transform 0.25s ease;
+        }
+
+        #customize-panel.hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: translateX(-50%) translateY(20px);
+        }
+
+        .panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+
+        .panel-title-wrap {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .panel-title {
+            font-family: 'Playfair Display', Georgia, serif;
+            font-size: 19px;
+            font-weight: 700;
+            color: var(--gold-bright);
+            text-shadow: 0 2px 12px rgba(216, 67, 67, 0.45);
+        }
+
+        .panel-subtitle {
             font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .icon-btn {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(246, 211, 139, 0.32);
+            color: var(--gold-bright);
+            border-radius: 999px;
+            width: 30px;
+            height: 30px;
+            cursor: pointer;
+            font-size: 14px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s ease, transform 0.15s ease;
+            flex-shrink: 0;
+        }
+
+        .icon-btn:hover {
+            background: rgba(246, 211, 139, 0.18);
+            transform: scale(1.05);
+        }
+
+        /* Source Tabs */
+        .source-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .tab-btn {
+            cursor: pointer;
+            padding: 9px 10px;
+            border-radius: 12px;
+            border: 1px solid rgba(246, 211, 139, 0.28);
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-muted);
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: all 0.2s ease;
+        }
+
+        .tab-btn:hover {
+            background: rgba(246, 211, 139, 0.12);
+            color: var(--text-main);
+        }
+
+        .tab-btn.active {
+            background: linear-gradient(135deg, rgba(183, 28, 28, 0.72), rgba(122, 22, 34, 0.88));
+            border-color: var(--gold);
+            color: var(--gold-bright);
+            box-shadow: 0 4px 16px rgba(183, 28, 28, 0.35);
+        }
+
+        .count-badge {
+            padding: 1px 7px;
+            border-radius: 999px;
+            font-size: 11px;
+            background: rgba(0, 0, 0, 0.28);
+            color: var(--gold-bright);
+        }
+
+        /* Dropzone */
+        #drop-zone {
+            border: 1.5px dashed rgba(246, 211, 139, 0.45);
+            border-radius: 14px;
+            padding: 11px 12px;
+            text-align: center;
+            background: rgba(12, 24, 34, 0.44);
+            transition: border-color 0.2s ease, background 0.2s ease;
+            margin-bottom: 10px;
+        }
+
+        #drop-zone.drag-over {
+            border-color: var(--gold-bright);
+            background: rgba(30, 107, 67, 0.28);
+        }
+
+        .drop-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .btn-pick {
+            cursor: pointer;
+            padding: 7px 14px;
+            border-radius: 999px;
+            border: 1px solid rgba(246, 211, 139, 0.65);
+            background: linear-gradient(135deg, rgba(30, 107, 67, 0.85), rgba(18, 72, 46, 0.92));
+            color: #fffaf0;
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 700;
+            transition: transform 0.15s ease, filter 0.2s ease;
+        }
+
+        .btn-pick:hover {
+            filter: brightness(1.1);
+            transform: translateY(-1px);
+        }
+
+        .drop-hint {
+            font-size: 11.5px;
+            color: var(--text-muted);
+        }
+
+        .privacy-badge {
+            margin-top: 6px;
+            font-size: 11px;
+            color: rgba(190, 238, 208, 0.88);
+        }
+
+        /* Preview Strip */
+        #custom-preview-bar {
+            display: none;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+            padding: 6px 8px;
+            border-radius: 12px;
+            background: rgba(0, 0, 0, 0.26);
+            border: 1px solid rgba(246, 211, 139, 0.2);
+        }
+
+        #custom-preview-bar.visible {
+            display: flex;
+        }
+
+        #custom-thumbs {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            overflow-x: auto;
+            flex: 1;
+            padding: 2px 0;
+            scrollbar-width: thin;
+        }
+
+        .thumb-item {
+            position: relative;
+            width: 42px;
+            height: 42px;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid rgba(246, 211, 139, 0.45);
+            flex-shrink: 0;
+            background: #0d1626;
+        }
+
+        .thumb-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .thumb-remove {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(20, 8, 12, 0.82);
+            color: #ffd8d8;
+            font-size: 11px;
+            line-height: 1;
+            cursor: pointer;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .btn-clear-cache {
+            cursor: pointer;
+            padding: 6px 10px;
+            border-radius: 9px;
+            border: 1px solid rgba(255, 138, 128, 0.45);
+            background: rgba(155, 28, 36, 0.35);
+            color: #ffd6d6;
+            font-family: inherit;
+            font-size: 11.5px;
+            font-weight: 700;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .btn-clear-cache:hover {
+            background: rgba(183, 28, 28, 0.58);
+        }
+
+        #import-status {
+            display: none;
+            margin-bottom: 10px;
+            padding: 7px 10px;
+            border-radius: 10px;
+            font-size: 12px;
+            line-height: 1.4;
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(246, 211, 139, 0.25);
+            color: var(--gold-bright);
+        }
+
+        #import-status.visible {
+            display: block;
+        }
+
+        #import-status.warn {
+            border-color: rgba(255, 167, 110, 0.55);
+            color: #ffd1a6;
+        }
+
+        /* Heart Text Input */
+        .love-field {
+            margin-bottom: 12px;
+        }
+
+        .love-label {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: var(--gold-bright);
+            margin-bottom: 5px;
+        }
+
+        .love-hint {
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--text-muted);
+        }
+
+        .love-input-row {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+
+        #loveTextInput {
+            flex: 1;
+            min-width: 0;
+            padding: 9px 12px;
+            border-radius: 11px;
+            border: 1px solid rgba(246, 211, 139, 0.36);
+            background: rgba(8, 15, 28, 0.62);
+            color: var(--text-main);
+            font-family: inherit;
+            font-size: 13.5px;
+            font-weight: 600;
+            outline: none;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        #loveTextInput:focus {
+            border-color: var(--gold-bright);
+            box-shadow: 0 0 0 3px rgba(246, 211, 139, 0.16);
+        }
+
+        /* Start Button */
+        #btnStart {
+            width: 100%;
+            cursor: pointer;
+            padding: 12px 20px;
+            border-radius: 999px;
+            border: 1.5px solid var(--gold);
+            background: linear-gradient(135deg, #d32f2f 0%, #9b111e 55%, #7c0a16 100%);
+            color: #fffaf0;
+            font-family: inherit;
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+            box-shadow: 0 8px 26px rgba(211, 47, 47, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+            animation: warmPulse 2.2s ease-in-out infinite;
+            transition: transform 0.15s ease, filter 0.2s ease;
+        }
+
+        #btnStart:hover {
+            filter: brightness(1.08);
+            transform: translateY(-1px);
+        }
+
+        @keyframes warmPulse {
+            0%, 100% { box-shadow: 0 8px 24px rgba(211, 47, 47, 0.42), 0 0 0 0 rgba(246, 211, 139, 0.35); }
+            50% { box-shadow: 0 10px 30px rgba(211, 47, 47, 0.62), 0 0 0 5px rgba(246, 211, 139, 0); }
+        }
+
+        /* Bottom Floating Control Dock */
+        #control-dock {
+            position: fixed;
+            left: 50%;
+            bottom: 16px;
+            transform: translateX(-50%);
+            z-index: 140;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            max-width: calc(100vw - 16px);
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+
+        #control-dock.hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: translateX(-50%) translateY(16px);
+        }
+
+        .dock-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 7px 10px;
+            border-radius: 999px;
+            background: rgba(34, 12, 20, 0.78);
+            border: 1px solid rgba(246, 211, 139, 0.42);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+        }
+
+        .dock-btn {
+            cursor: pointer;
+            border: 1px solid rgba(246, 211, 139, 0.25);
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-main);
+            border-radius: 999px;
+            padding: 7px 11px;
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            transition: all 0.18s ease;
+            white-space: nowrap;
+        }
+
+        .dock-btn:hover {
+            background: rgba(246, 211, 139, 0.16);
+        }
+
+        .dock-btn.active {
+            background: linear-gradient(135deg, #c62828, #8e0014);
+            border-color: var(--gold);
+            color: var(--gold-bright);
+            box-shadow: 0 3px 12px rgba(198, 40, 40, 0.45);
+        }
+
+        .dock-btn.highlight {
+            background: linear-gradient(135deg, rgba(30, 107, 67, 0.85), rgba(18, 72, 46, 0.92));
+            border-color: rgba(246, 211, 139, 0.5);
+            color: var(--gold-bright);
+        }
+
+        .dock-divider {
+            width: 1px;
+            height: 20px;
+            background: rgba(246, 211, 139, 0.24);
+        }
+
+        .dock-guide {
+            font-size: 11.5px;
+            color: rgba(255, 244, 224, 0.72);
+            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+            text-align: center;
+            pointer-events: none;
+        }
+
+        #copyright {
+            position: fixed;
+            bottom: 8px;
+            right: 12px;
+            color: rgba(255, 240, 220, 0.34);
+            font-size: 11px;
             z-index: 100;
-            font-family: sans-serif;
             pointer-events: none;
             font-style: italic;
         }
 
-        #error-log {
-            display: none; position: absolute; top: 15px; left: 15px;
-            color: #FFD700; background: rgba(0,0,0,0.8);
-            border: 1px solid rgba(255,215,0,0.5); border-radius: 8px;
-            z-index: 999; padding: 10px 14px; font-size: 13px; max-width: 380px;
+        @media (max-width: 600px) {
+            #customize-panel {
+                padding: 14px 14px;
+                bottom: 10px;
+                max-height: calc(100vh - 64px);
+            }
+            .panel-title {
+                font-size: 17px;
+            }
+            .dock-guide {
+                display: none;
+            }
+            .dock-btn {
+                padding: 6px 9px;
+                font-size: 12px;
+            }
+            #copyright {
+                display: none;
+            }
         }
     </style>
 </head>
 <body>
-    <div id="error-log"></div>
-    
-    <div id="ui-layer">
-        <div class="guide">
-            🖐 <b>Xòe tay:</b> Bung quà &nbsp;|&nbsp; 👌 <b>Pinch:</b> Xem ảnh &nbsp;|&nbsp; 🫶 <b>Tim (2 tay):</b> Love &nbsp;|&nbsp; ✊ <b>Nắm:</b> Thu cây<br>
-            ⌨️ <b>Phím tắt:</b> [1] Cây thông &nbsp;|&nbsp; [2] Bung ảnh &nbsp;|&nbsp; [3] Phóng ảnh &nbsp;|&nbsp; [4] Trái tim &nbsp;(Di chuột để xoay)
-        </div>
-        <button id="btnStart" onclick="startSystem()">START MAGIC</button>
-    </div>
-
-    <div id="copyright">© by vandiep</div>
-
+    <div id="aurora-layer"></div>
     <div id="canvas-container"></div>
     <video class="input_video" playsinline autoplay muted style="display:none"></video>
     <canvas id="camera-preview"></canvas>
 
+    <div id="status-pill">🎄 Cây thông • Đang tải ảnh...</div>
+
+    <div id="error-log">
+        <span id="error-log-text"></span>
+        <button id="btnCloseError" class="toast-close" type="button" aria-label="Đóng thông báo">×</button>
+    </div>
+
+    <section id="customize-panel" aria-label="Tùy chỉnh Giáng sinh">
+        <div class="panel-header">
+            <div class="panel-title-wrap">
+                <div class="panel-title">🎄 Phép Màu Giáng Sinh ✨</div>
+                <div class="panel-subtitle">Tự chọn ảnh kỷ niệm & lời chúc Giáng sinh ấm áp của riêng bạn</div>
+            </div>
+            <button id="btnClosePanel" class="icon-btn" type="button" title="Thu gọn bảng tùy chỉnh" aria-label="Thu gọn">✕</button>
+        </div>
+
+        <div class="source-tabs">
+            <button id="btnUseDefault" class="tab-btn active" type="button">
+                🎁 Ảnh có sẵn <span id="defaultCountBadge" class="count-badge">0</span>
+            </button>
+            <button id="btnUseCustom" class="tab-btn" type="button">
+                📸 Ảnh của bạn <span id="customCountBadge" class="count-badge">0</span>
+            </button>
+        </div>
+
+        <div id="drop-zone">
+            <input id="photoFileInput" type="file" multiple accept="image/*,.jpg,.jpeg,.jfif,.pjpeg,.pjp,.png,.webp,.gif,.bmp,.avif,.svg,.ico,.heic,.heif" hidden>
+            <div class="drop-actions">
+                <button id="btnPickFiles" class="btn-pick" type="button">📥 Chọn / Thêm ảnh của bạn</button>
+                <span class="drop-hint">hoặc kéo thả ảnh vào đây (.jpg, .png, .webp, .heic...)</span>
+            </div>
+            <div class="privacy-badge">🔒 Chỉ lưu trong cache trình duyệt của bạn • Không tải lên máy chủ</div>
+        </div>
+
+        <div id="custom-preview-bar">
+            <div id="custom-thumbs"></div>
+            <button id="btnClearCache" class="btn-clear-cache" type="button">🗑 Xóa cache ảnh</button>
+        </div>
+
+        <div id="import-status"></div>
+
+        <div class="love-field">
+            <label class="love-label" for="loveTextInput">
+                <span>🫶 Dòng chữ khi ghép hình trái tim</span>
+                <span class="love-hint">Hiện ở cử chỉ 2 tay & chế độ Tim</span>
+            </label>
+            <div class="love-input-row">
+                <input id="loveTextInput" type="text" maxlength="60" placeholder="VD: Giáng Sinh An Lành ❤️">
+                <button id="btnResetLoveText" class="icon-btn" type="button" title="Khôi phục chữ mặc định" aria-label="Khôi phục chữ mặc định">↺</button>
+            </div>
+        </div>
+
+        <button id="btnStart" type="button">✨ BẮT ĐẦU PHÉP MÀU ✨</button>
+    </section>
+
+    <div id="control-dock" class="hidden">
+        <div class="dock-bar">
+            <button class="dock-btn active" data-mode="TREE" type="button" title="Cây thông [1]">🎄 Cây</button>
+            <button class="dock-btn" data-mode="EXPLODE" type="button" title="Bung ảnh [2]">✨ Bung</button>
+            <button class="dock-btn" data-mode="PHOTO" type="button" title="Phóng ảnh [3]">🖼️ Ảnh</button>
+            <button class="dock-btn" data-mode="HEART" type="button" title="Trái tim [4]">🫶 Tim</button>
+            <span class="dock-divider"></span>
+            <button id="btnPrevPhoto" class="dock-btn" type="button" title="Ảnh trước [←]">◀</button>
+            <button id="btnNextPhoto" class="dock-btn" type="button" title="Ảnh sau [→]">▶</button>
+            <button id="btnMusicToggle" class="dock-btn" type="button" title="Bật / tắt nhạc">🔊</button>
+            <button id="btnOpenCustomize" class="dock-btn highlight" type="button">🎁 Ảnh & Chữ</button>
+        </div>
+        <div class="dock-guide">
+            🖐 Xòe tay: Bung quà • 👌 Pinch: Phóng ảnh • 🫶 Tim 2 tay: Love • ✊ Nắm: Thu cây • Phím 1–4 / ← → / Di chuột
+        </div>
+    </div>
+
+    <div id="copyright">© by vandiep</div>
+
     <script>
         // ==========================================
-        // 1. RESOURCES CONFIG
+        // 1. RESOURCES & CONFIG
         // ==========================================
-        const MUSIC_URL = "./audio.mp3";
+        const DEFAULT_CONFIG = {
+            pageTitle: "Magic Christmas",
+            titleText: "MERRY CHRISTMAS",
+            loveText: "Khai dep trai",
+            musicUrl: "./audio.mp3",
+            musicVolume: 1.0,
+            copyright: "© by vandiep",
+            colors: {
+                background: "#091529",
+                backgroundTop: "#061022",
+                backgroundMid: "#112240",
+                backgroundGlow: "#3a1622",
+                fog: "#0a172e",
+                pine: "#1f8a4c",
+                garland: "#ffe7a8",
+                gold: "#FFD700",
+                red: "#FF2E4C",
+                gift: "#FFFFFF",
+                snow: "#F4F8FF",
+                titleFill: "#FFE082",
+                titleShadow: "#C62828",
+                loveFill: "#FF80AB",
+                loveShadow: "#D81B60",
+                photoBorder: "#FFD700"
+            },
+            particles: {
+                pineCount: 1400,
+                garlandCount: 700,
+                goldCount: 1800,
+                redCount: 360,
+                giftCount: 140,
+                explodeRadius: 65,
+                photoOrbitRadius: 25,
+                treeHeight: 70,
+                treeBaseRadius: 35
+            },
+            snow: {
+                enabled: true,
+                nearCount: 180,
+                farCount: 550,
+                starCount: 220
+            }
+        };
+
+        let appConfig = {
+            ...DEFAULT_CONFIG,
+            colors: { ...DEFAULT_CONFIG.colors },
+            particles: { ...DEFAULT_CONFIG.particles },
+            snow: { ...DEFAULT_CONFIG.snow }
+        };
+
+        const MUSIC_URL = DEFAULT_CONFIG.musicUrl;
         let bgMusic = new Audio(MUSIC_URL);
-        bgMusic.loop = true; bgMusic.volume = 1.0;
+        bgMusic.loop = true;
+        bgMusic.volume = appConfig.musicVolume;
+        let musicMuted = false;
 
         const GITHUB_OWNER = 'khaiwic';
         const GITHUB_REPO = 'khai';
         const PHOTOS_DIR = 'photos';
-        const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|avif)$/i;
+        const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|avif)(\?.*)?$/i;
+
+        const MAX_CUSTOM_PHOTOS = 24;
+        const IMPORT_FULL_MAX = 1280;
+        const IMPORT_THUMB_MAX = 512;
+        const SUPPORTED_EXT_RE = /\.(jpe?g|jfif|pjpeg|pjp|png|webp|gif|bmp|avif|svg|ico|heic|heif)$/i;
+        const HEIC_RE = /\.(heic|heif)$/i;
 
         const loader = new THREE.TextureLoader();
         loader.setCrossOrigin('anonymous');
@@ -107,84 +787,494 @@
             return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
         }
 
-        async function loadPhotosManifestFallback() {
+        function withVersion(path, hash) {
+            if (!path) return null;
+            if (!hash) return path;
+            const sep = path.includes('?') ? '&' : '?';
+            return `${path}${sep}v=${encodeURIComponent(hash)}`;
+        }
+
+        function normalizePhotoPath(rawPath) {
+            if (typeof rawPath !== 'string') return null;
+            const trimmed = rawPath.trim();
+            if (!trimmed) return null;
+            const [pathPart] = trimmed.split('?');
+            let clean = pathPart.replace(/^\.\//, '').replace(/^\/+/, '');
+            if (!clean) return null;
+            if (!clean.includes('/')) {
+                clean = `${PHOTOS_DIR}/${clean}`;
+            }
+            const encodedSegments = clean.split('/').filter(Boolean).map(seg => {
+                try {
+                    return encodeURIComponent(decodeURIComponent(seg));
+                } catch (_) {
+                    return encodeURIComponent(seg);
+                }
+            });
+            return `./${encodedSegments.join('/')}`;
+        }
+
+        function applyStaticConfig() {
+            document.title = appConfig.pageTitle || DEFAULT_CONFIG.pageTitle;
+            const rootStyle = document.documentElement.style;
+            if (appConfig.colors) {
+                if (appConfig.colors.backgroundTop || appConfig.colors.background) {
+                    rootStyle.setProperty('--bg-top', appConfig.colors.backgroundTop || appConfig.colors.background);
+                }
+                if (appConfig.colors.backgroundMid) {
+                    rootStyle.setProperty('--bg-mid', appConfig.colors.backgroundMid);
+                }
+                if (appConfig.colors.backgroundGlow) {
+                    rootStyle.setProperty('--bg-glow', appConfig.colors.backgroundGlow);
+                }
+            }
+
+            const copyEl = document.getElementById('copyright');
+            if (copyEl) {
+                if (appConfig.copyright) {
+                    copyEl.style.display = '';
+                    copyEl.textContent = appConfig.copyright;
+                } else {
+                    copyEl.style.display = 'none';
+                }
+            }
+
+            if (typeof CONFIG !== 'undefined' && appConfig.particles) {
+                Object.assign(CONFIG, appConfig.particles);
+            }
+            if (!started) {
+                if (appConfig.musicUrl && appConfig.musicUrl !== MUSIC_URL) {
+                    bgMusic.src = appConfig.musicUrl;
+                }
+                if (typeof appConfig.musicVolume === 'number') {
+                    bgMusic.volume = Math.max(0, Math.min(1, appConfig.musicVolume));
+                }
+            }
+        }
+
+        async function loadAppConfig() {
             try {
-                const res = await fetch(`./photos.json?t=${Date.now()}`, { cache: 'no-store' });
+                const res = await fetch('./config.json', { cache: 'no-cache' });
+                if (res.ok) {
+                    const remote = await res.json();
+                    if (remote && typeof remote === 'object') {
+                        appConfig = {
+                            ...DEFAULT_CONFIG,
+                            ...remote,
+                            colors: { ...DEFAULT_CONFIG.colors, ...(remote.colors || {}) },
+                            particles: { ...DEFAULT_CONFIG.particles, ...(remote.particles || {}) },
+                            snow: { ...DEFAULT_CONFIG.snow, ...(remote.snow || {}) }
+                        };
+                    }
+                }
+            } catch (err) {
+                console.warn('Failed to load config.json, using defaults:', err);
+            } finally {
+                applyStaticConfig();
+            }
+            return appConfig;
+        }
+
+        function normalizeManifestItem(item, manifestVersion) {
+            if (typeof item === 'string') {
+                if (!IMAGE_EXT_RE.test(item)) return null;
+                const url = withVersion(normalizePhotoPath(item), manifestVersion);
+                if (!url) return null;
+                return {
+                    fullUrl: url,
+                    thumbUrl: url,
+                    originalUrl: url,
+                    fallbackUrl: null,
+                    width: null,
+                    height: null,
+                    caption: ''
+                };
+            }
+            if (!item || typeof item !== 'object') return null;
+            const ver = item.hash || manifestVersion || null;
+            const originalBase = normalizePhotoPath(
+                item.original || (item.name ? `./${PHOTOS_DIR}/${item.name}` : item.url)
+            );
+            const fullBase = normalizePhotoPath(item.url || item.original) || originalBase;
+            const thumbBase = normalizePhotoPath(item.thumb || item.url || item.original) || fullBase;
+            if (!fullBase) return null;
+            return {
+                fullUrl: withVersion(fullBase, ver),
+                thumbUrl: withVersion(thumbBase, ver),
+                originalUrl: withVersion(originalBase, ver),
+                fallbackUrl: null,
+                width: Number.isFinite(item.width) && item.width > 0 ? item.width : null,
+                height: Number.isFinite(item.height) && item.height > 0 ? item.height : null,
+                caption: typeof item.caption === 'string' ? item.caption : ''
+            };
+        }
+
+        async function loadPhotosManifest() {
+            try {
+                const res = await fetch('./photos.json', { cache: 'no-cache' });
                 if (!res.ok) return [];
-                const list = await res.json();
+                const data = await res.json();
+                const manifestVersion = (data && !Array.isArray(data) && typeof data.version === 'string')
+                    ? data.version
+                    : null;
+                const list = Array.isArray(data) ? data : (data && Array.isArray(data.photos) ? data.photos : []);
                 if (!Array.isArray(list)) return [];
                 return list
-                    .filter(item => typeof item === 'string' && IMAGE_EXT_RE.test(item))
-                    .map(item => {
-                        const cleanName = item.replace(/^\.\//, '').replace(/^photos\//, '');
-                        return { url: `./${PHOTOS_DIR}/${encodeURIComponent(cleanName)}`, fallbackUrl: null };
-                    });
+                    .map(item => normalizeManifestItem(item, manifestVersion))
+                    .filter(Boolean);
             } catch (err) {
-                console.warn('Fallback photos.json failed:', err);
+                console.warn('photos.json load failed:', err);
                 return [];
             }
         }
 
         async function discoverPhotos() {
+            const manifestEntries = await loadPhotosManifest();
+            if (manifestEntries.length > 0) {
+                return manifestEntries;
+            }
+
+            if (!location.hostname.endsWith('github.io')) {
+                try {
+                    const res = await fetch(`./${PHOTOS_DIR}/`, { cache: 'no-cache' });
+                    if (res.ok) {
+                        const html = await res.text();
+                        const doc = new DOMParser().parseFromString(html, 'text/html');
+                        const seen = new Set();
+                        const names = [];
+                        doc.querySelectorAll('a[href]').forEach(a => {
+                            let href = a.getAttribute('href') || '';
+                            href = href.split('#')[0].split('?')[0];
+                            if (!href || href === '../' || href === './' || href.endsWith('/')) return;
+                            const segments = href.replace(/^\.\//, '').split('/').filter(Boolean);
+                            const rawName = segments[segments.length - 1];
+                            if (!rawName) return;
+                            let decodedName = rawName;
+                            try { decodedName = decodeURIComponent(rawName); } catch (_) {}
+                            if (IMAGE_EXT_RE.test(decodedName) && !seen.has(decodedName)) {
+                                seen.add(decodedName);
+                                names.push(decodedName);
+                            }
+                        });
+                        names.sort(naturalSortNames);
+                        if (names.length > 0) {
+                            return names.map(name => {
+                                const url = `./${PHOTOS_DIR}/${encodeURIComponent(name)}`;
+                                return {
+                                    fullUrl: url,
+                                    thumbUrl: url,
+                                    originalUrl: url,
+                                    fallbackUrl: null,
+                                    width: null,
+                                    height: null,
+                                    caption: ''
+                                };
+                            });
+                        }
+                    }
+                } catch (err) {
+                    console.warn('Local directory listing photo discovery failed:', err);
+                }
+            }
+
             if (location.hostname.endsWith('github.io')) {
                 try {
                     const apiUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${PHOTOS_DIR}`;
-                    const res = await fetch(apiUrl, { cache: 'no-store' });
+                    const res = await fetch(apiUrl, { cache: 'no-cache' });
                     if (res.ok) {
                         const items = await res.json();
                         if (Array.isArray(items)) {
                             const entries = items
                                 .filter(item => item && item.type === 'file' && IMAGE_EXT_RE.test(item.name))
                                 .sort((a, b) => naturalSortNames(a.name, b.name))
-                                .map(item => ({
-                                    url: `./${PHOTOS_DIR}/${encodeURIComponent(item.name)}`,
-                                    fallbackUrl: item.download_url || null
-                                }));
+                                .map(item => {
+                                    const url = `./${PHOTOS_DIR}/${encodeURIComponent(item.name)}`;
+                                    return {
+                                        fullUrl: url,
+                                        thumbUrl: url,
+                                        originalUrl: url,
+                                        fallbackUrl: item.download_url || null,
+                                        width: null,
+                                        height: null,
+                                        caption: ''
+                                    };
+                                });
                             if (entries.length > 0) return entries;
                         }
                     }
                 } catch (err) {
-                    console.warn('GitHub API photo discovery failed, falling back:', err);
+                    console.warn('GitHub API fallback photo discovery failed:', err);
                 }
-                return loadPhotosManifestFallback();
             }
 
-            try {
-                const res = await fetch(`./${PHOTOS_DIR}/?t=${Date.now()}`, { cache: 'no-store' });
-                if (res.ok) {
-                    const html = await res.text();
-                    const doc = new DOMParser().parseFromString(html, 'text/html');
-                    const seen = new Set();
-                    const names = [];
-                    doc.querySelectorAll('a[href]').forEach(a => {
-                        let href = a.getAttribute('href') || '';
-                        href = href.split('#')[0].split('?')[0];
-                        if (!href || href === '../' || href === './' || href.endsWith('/')) return;
-                        const segments = href.replace(/^\.\//, '').split('/').filter(Boolean);
-                        const rawName = segments[segments.length - 1];
-                        if (!rawName) return;
-                        let decodedName = rawName;
-                        try { decodedName = decodeURIComponent(rawName); } catch (_) {}
-                        if (IMAGE_EXT_RE.test(decodedName) && !seen.has(decodedName)) {
-                            seen.add(decodedName);
-                            names.push(decodedName);
-                        }
-                    });
-                    names.sort(naturalSortNames);
-                    if (names.length > 0) {
-                        return names.map(name => ({
-                            url: `./${PHOTOS_DIR}/${encodeURIComponent(name)}`,
-                            fallbackUrl: null
-                        }));
-                    }
-                }
-            } catch (err) {
-                console.warn('Local directory listing photo discovery failed, falling back:', err);
-            }
-            return loadPhotosManifestFallback();
+            return [];
         }
 
-        const photoListPromise = discoverPhotos();
+        // ==========================================
+        // 2. PRIVACY-FIRST LOCAL CACHE (INDEXEDDB + RAM FALLBACK)
+        // ==========================================
+        const LocalPhotoCache = (() => {
+            const DB_NAME = 'magic_christmas_cache_v1';
+            const DB_VERSION = 1;
+            const STORE_PHOTOS = 'photos';
+            const STORE_PREFS = 'prefs';
+            let dbPromise = null;
+            let storageAvailable = typeof indexedDB !== 'undefined';
+
+            function openDB() {
+                if (!storageAvailable) return Promise.resolve(null);
+                if (dbPromise) return dbPromise;
+                dbPromise = new Promise((resolve) => {
+                    try {
+                        const req = indexedDB.open(DB_NAME, DB_VERSION);
+                        req.onupgradeneeded = () => {
+                            const db = req.result;
+                            if (!db.objectStoreNames.contains(STORE_PHOTOS)) {
+                                db.createObjectStore(STORE_PHOTOS, { keyPath: 'id' });
+                            }
+                            if (!db.objectStoreNames.contains(STORE_PREFS)) {
+                                db.createObjectStore(STORE_PREFS, { keyPath: 'key' });
+                            }
+                        };
+                        req.onsuccess = () => resolve(req.result);
+                        req.onerror = () => {
+                            storageAvailable = false;
+                            resolve(null);
+                        };
+                        req.onblocked = () => resolve(null);
+                    } catch (_) {
+                        storageAvailable = false;
+                        resolve(null);
+                    }
+                });
+                return dbPromise;
+            }
+
+            async function withStore(storeName, mode, fn) {
+                const db = await openDB();
+                if (!db) return null;
+                return new Promise((resolve) => {
+                    try {
+                        const tx = db.transaction(storeName, mode);
+                        const store = tx.objectStore(storeName);
+                        const result = fn(store);
+                        tx.oncomplete = () => resolve(result && 'result' in result ? result.result : true);
+                        tx.onerror = () => resolve(null);
+                        tx.onabort = () => resolve(null);
+                    } catch (_) {
+                        storageAvailable = false;
+                        resolve(null);
+                    }
+                });
+            }
+
+            return {
+                isPersistent() {
+                    return storageAvailable;
+                },
+                async loadAllPhotos() {
+                    const rows = await withStore(STORE_PHOTOS, 'readonly', (store) => store.getAll());
+                    if (!Array.isArray(rows)) return [];
+                    return rows.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+                },
+                async savePhotos(records) {
+                    if (!Array.isArray(records) || records.length === 0) return false;
+                    const res = await withStore(STORE_PHOTOS, 'readwrite', (store) => {
+                        records.forEach(rec => store.put(rec));
+                        return null;
+                    });
+                    return Boolean(res);
+                },
+                async deletePhoto(id) {
+                    if (!id) return false;
+                    return Boolean(await withStore(STORE_PHOTOS, 'readwrite', (store) => store.delete(id)));
+                },
+                async clearPhotos() {
+                    return Boolean(await withStore(STORE_PHOTOS, 'readwrite', (store) => store.clear()));
+                },
+                async getPref(key) {
+                    const row = await withStore(STORE_PREFS, 'readonly', (store) => store.get(key));
+                    return row && 'value' in row ? row.value : null;
+                },
+                async setPref(key, value) {
+                    return Boolean(await withStore(STORE_PREFS, 'readwrite', (store) => store.put({ key, value })));
+                },
+                async deletePref(key) {
+                    return Boolean(await withStore(STORE_PREFS, 'readwrite', (store) => store.delete(key)));
+                }
+            };
+        })();
+
+        // ==========================================
+        // 3. CLIENT-SIDE MULTI-FORMAT IMAGE IMPORTER
+        // ==========================================
+        let heic2anyPromise = null;
+        function loadHeic2Any() {
+            if (window.heic2any) return Promise.resolve(window.heic2any);
+            if (heic2anyPromise) return heic2anyPromise;
+            heic2anyPromise = new Promise((resolve, reject) => {
+                const s = document.createElement('script');
+                s.src = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+                s.async = true;
+                s.onload = () => (window.heic2any ? resolve(window.heic2any) : reject(new Error('heic2any unavailable')));
+                s.onerror = () => reject(new Error('Failed to load HEIC decoder'));
+                document.head.appendChild(s);
+            });
+            return heic2anyPromise;
+        }
+
+        function isLikelyImageFile(file) {
+            if (!file) return false;
+            if (file.type && file.type.toLowerCase().startsWith('image/')) return true;
+            return SUPPORTED_EXT_RE.test(file.name || '');
+        }
+
+        function loadImageElement(blob) {
+            return new Promise((resolve, reject) => {
+                const url = URL.createObjectURL(blob);
+                const img = new Image();
+                img.onload = () => {
+                    URL.revokeObjectURL(url);
+                    resolve(img);
+                };
+                img.onerror = () => {
+                    URL.revokeObjectURL(url);
+                    reject(new Error('Image decode failed'));
+                };
+                img.src = url;
+            });
+        }
+
+        async function decodeToDrawable(file) {
+            const isHeic = HEIC_RE.test(file.name || '') || /heic|heif/i.test(file.type || '');
+            let sourceBlob = file;
+
+            if (isHeic) {
+                if (typeof createImageBitmap === 'function') {
+                    try {
+                        const bmp = await createImageBitmap(file);
+                        return { drawable: bmp, width: bmp.width, height: bmp.height, isBitmap: true };
+                    } catch (_) {
+                        // Fall through to heic2any client-side conversion
+                    }
+                }
+                const converter = await loadHeic2Any();
+                const converted = await converter({ blob: file, toType: 'image/jpeg', quality: 0.9 });
+                sourceBlob = Array.isArray(converted) ? converted[0] : converted;
+            }
+
+            if (typeof createImageBitmap === 'function') {
+                try {
+                    const bmp = await createImageBitmap(sourceBlob);
+                    if (bmp.width > 0 && bmp.height > 0) {
+                        return { drawable: bmp, width: bmp.width, height: bmp.height, isBitmap: true };
+                    }
+                    bmp.close();
+                } catch (_) {
+                    // Fallback to HTMLImageElement (e.g., SVG / ICO)
+                }
+            }
+
+            const img = await loadImageElement(sourceBlob);
+            const width = img.naturalWidth || img.width || 1024;
+            const height = img.naturalHeight || img.height || 1024;
+            return { drawable: img, width, height, isBitmap: false };
+        }
+
+        function canvasToBlob(canvas, quality) {
+            return new Promise((resolve, reject) => {
+                canvas.toBlob((webpBlob) => {
+                    if (webpBlob && webpBlob.type === 'image/webp') {
+                        resolve(webpBlob);
+                        return;
+                    }
+                    canvas.toBlob((jpegBlob) => {
+                        if (jpegBlob) resolve(jpegBlob);
+                        else reject(new Error('Canvas encode failed'));
+                    }, 'image/jpeg', quality);
+                }, 'image/webp', quality);
+            });
+        }
+
+        async function renderScaledBlob(drawable, srcW, srcH, maxDim, quality) {
+            const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+            const outW = Math.max(1, Math.round(srcW * scale));
+            const outH = Math.max(1, Math.round(srcH * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = outW;
+            canvas.height = outH;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(drawable, 0, 0, outW, outH);
+            const blob = await canvasToBlob(canvas, quality);
+            return { blob, width: outW, height: outH };
+        }
+
+        async function processImportedFile(file) {
+            if (!isLikelyImageFile(file)) {
+                throw new Error('Unsupported format');
+            }
+            const decoded = await decodeToDrawable(file);
+            try {
+                const full = await renderScaledBlob(decoded.drawable, decoded.width, decoded.height, IMPORT_FULL_MAX, 0.86);
+                const thumb = await renderScaledBlob(decoded.drawable, decoded.width, decoded.height, IMPORT_THUMB_MAX, 0.80);
+                const id = `img_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+                return {
+                    id,
+                    name: file.name || 'photo',
+                    fullBlob: full.blob,
+                    thumbBlob: thumb.blob,
+                    width: full.width,
+                    height: full.height,
+                    createdAt: Date.now()
+                };
+            } finally {
+                if (decoded.isBitmap && decoded.drawable && typeof decoded.drawable.close === 'function') {
+                    decoded.drawable.close();
+                }
+            }
+        }
+
+        // ==========================================
+        // 4. SYSTEM STATE & THREE.JS GLOBALS
+        // ==========================================
+        const CONFIG = { ...appConfig.particles };
+        const MODE_LABELS = {
+            TREE: '🎄 Cây thông',
+            EXPLODE: '✨ Bung ảnh',
+            PHOTO: '🖼️ Phóng ảnh',
+            HEART: '🫶 Trái tim'
+        };
+
+        let scene, camera, renderer;
+        let groupPine, groupGarland, groupGold, groupRed, groupGift;
+        let starGroup, starFlareMesh, floorGlowMesh;
+        let starfieldPoints, snowNearPoints, snowFarPoints;
+        let photoMeshes = [];
+        let activeBlobUrls = [];
+        let photoBorderMaterial = null;
+        let titleMesh, loveMesh;
+        let currentLoveText = DEFAULT_CONFIG.loveText;
+        let customLoveTextOverride = null;
+
+        let defaultPhotoEntries = [];
+        let customPhotoRecords = [];
+        let activeSource = 'default';
+
+        let state = 'TREE';
+        let selectedIndex = 0;
+        let handX = 0.5;
+        let manualRotOffset = 0;
+        let hasHand = false;
+        let started = false;
+        let cameraStarted = false;
+        let tabHidden = false;
+        let clock = new THREE.Clock();
+
+        const _zeroVec = new THREE.Vector3(0, 0, 0);
+        const _oneVec = new THREE.Vector3(1, 1, 1);
+        const _targetVec = new THREE.Vector3();
+        const _scaleVec = new THREE.Vector3();
+        const _titleScaleVec = new THREE.Vector3();
 
         function createCustomTexture(type) {
             const canvas = document.createElement('canvas');
@@ -192,186 +1282,476 @@
             const ctx = canvas.getContext('2d');
             const cx = 64, cy = 64;
 
-            if (type === 'gold_glow') {
-                const grd = ctx.createRadialGradient(cx, cy, 0, cx, cy, 40);
-                grd.addColorStop(0, '#FFFFFF'); 
-                grd.addColorStop(0.2, '#FFFFE0'); 
-                grd.addColorStop(0.5, '#FFD700');
-                grd.addColorStop(1, 'rgba(0,0,0,0)');
-                ctx.fillStyle = grd; ctx.fillRect(0,0,128,128);
-
-            } else if (type === 'red_light') {
-                const grd = ctx.createRadialGradient(cx, cy, 0, cx, cy, 50);
-                grd.addColorStop(0, '#FFAAAA'); 
-                grd.addColorStop(0.3, '#FF0000'); 
-                grd.addColorStop(1, 'rgba(0,0,0,0)');
-                ctx.fillStyle = grd; ctx.fillRect(0,0,128,128);
-
-            } else if (type === 'gift_red') {
-                ctx.fillStyle = '#D32F2F'; ctx.fillRect(20, 20, 88, 88);
-                ctx.fillStyle = '#FFD700'; ctx.fillRect(54, 20, 20, 88); ctx.fillRect(20, 54, 88, 20);
-                ctx.strokeStyle = "rgba(0,0,0,0.3)"; ctx.lineWidth=2; ctx.strokeRect(20,20,88,88);
+            if (type === 'gift_red') {
+                ctx.fillStyle = '#D32F2F';
+                ctx.fillRect(20, 20, 88, 88);
+                ctx.fillStyle = '#FFD700';
+                ctx.fillRect(54, 20, 20, 88);
+                ctx.fillRect(20, 54, 88, 20);
+                ctx.strokeStyle = 'rgba(255, 240, 200, 0.5)';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(20, 20, 88, 88);
+            } else if (type === 'halo') {
+                const grd = ctx.createRadialGradient(cx, cy, 0, cx, cy, 62);
+                grd.addColorStop(0, 'rgba(255, 252, 224, 0.95)');
+                grd.addColorStop(0.25, 'rgba(255, 224, 130, 0.55)');
+                grd.addColorStop(0.6, 'rgba(255, 175, 90, 0.16)');
+                grd.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = grd;
+                ctx.fillRect(0, 0, 128, 128);
+            } else if (type === 'flare') {
+                const grd = ctx.createRadialGradient(cx, cy, 0, cx, cy, 60);
+                grd.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+                grd.addColorStop(0.3, 'rgba(255, 232, 165, 0.45)');
+                grd.addColorStop(1, 'rgba(255, 200, 100, 0)');
+                ctx.fillStyle = grd;
+                ctx.fillRect(0, 0, 128, 128);
+                ctx.save();
+                ctx.translate(cx, cy);
+                for (let r = 0; r < 4; r++) {
+                    ctx.rotate(Math.PI / 4);
+                    const ray = ctx.createLinearGradient(-58, 0, 58, 0);
+                    ray.addColorStop(0, 'rgba(255,255,255,0)');
+                    ray.addColorStop(0.5, 'rgba(255,244,196,0.85)');
+                    ray.addColorStop(1, 'rgba(255,255,255,0)');
+                    ctx.fillStyle = ray;
+                    ctx.fillRect(-58, -2.5, 116, 5);
+                }
+                ctx.restore();
+            } else if (type === 'star_core') {
+                ctx.fillStyle = '#FFF7C2';
+                ctx.shadowColor = '#FFD54F';
+                ctx.shadowBlur = 18;
+                ctx.beginPath();
+                const outer = 50, inner = 20;
+                for (let i = 0; i < 5; i++) {
+                    ctx.lineTo(cx + Math.cos((18 + i * 72) / 180 * Math.PI) * outer, cy - Math.sin((18 + i * 72) / 180 * Math.PI) * outer);
+                    ctx.lineTo(cx + Math.cos((54 + i * 72) / 180 * Math.PI) * inner, cy - Math.sin((54 + i * 72) / 180 * Math.PI) * inner);
+                }
+                ctx.closePath();
+                ctx.fill();
+            } else if (type === 'floor_ring') {
+                const grd = ctx.createRadialGradient(cx, cy, 4, cx, cy, 62);
+                grd.addColorStop(0, 'rgba(255, 230, 160, 0.42)');
+                grd.addColorStop(0.45, 'rgba(246, 185, 95, 0.24)');
+                grd.addColorStop(0.75, 'rgba(183, 48, 60, 0.14)');
+                grd.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = grd;
+                ctx.fillRect(0, 0, 128, 128);
             }
             return new THREE.CanvasTexture(canvas);
         }
 
         const textures = {
-            gold: createCustomTexture('gold_glow'),
-            red: createCustomTexture('red_light'),
-            gift: createCustomTexture('gift_red')
+            gift: createCustomTexture('gift_red'),
+            halo: createCustomTexture('halo'),
+            flare: createCustomTexture('flare'),
+            starCore: createCustomTexture('star_core'),
+            floorRing: createCustomTexture('floor_ring')
         };
 
         // ==========================================
-        // 2. SYSTEM CONFIG
+        // 5. THREE.JS GLOW SHADER & WINTER SCENE
         // ==========================================
-        const CONFIG = {
-            goldCount: 2000,
-            redCount: 300,
-            giftCount: 150,
-            explodeRadius: 65,  
-            photoOrbitRadius: 25,
-            treeHeight: 70,
-            treeBaseRadius: 35
-        };
+        function createGlowShaderMaterial(opacity = 1.0, minTwinkle = 0.65) {
+            return new THREE.ShaderMaterial({
+                uniforms: {
+                    uTime: { value: 0 },
+                    uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+                    uOpacity: { value: opacity },
+                    uMinTwinkle: { value: minTwinkle }
+                },
+                vertexShader: `
+                    attribute vec3 aColor;
+                    attribute float aSize;
+                    attribute float aPhase;
+                    attribute float aTwinkle;
+                    uniform float uTime;
+                    uniform float uPixelRatio;
+                    uniform float uMinTwinkle;
+                    varying vec3 vColor;
+                    varying float vAlpha;
 
-        let scene, camera, renderer;
-        let groupGold, groupRed, groupGift; 
-        let photoMeshes = [];    
-        let titleMesh, starMesh, loveMesh;
-        
-        let state = 'TREE'; 
-        let selectedIndex = 0;
-        let handX = 0.5;
-        let hasHand = false;
-        let started = false;
+                    void main() {
+                        vColor = aColor;
+                        float wave = 0.5 + 0.5 * sin(uTime * aTwinkle + aPhase);
+                        float pulse = mix(uMinTwinkle, 1.15, wave);
+                        vAlpha = aSize > 0.01 ? clamp(pulse, 0.15, 1.0) : 0.0;
+                        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                        gl_Position = projectionMatrix * mvPosition;
+                        float distScale = 260.0 / max(1.0, -mvPosition.z);
+                        gl_PointSize = aSize > 0.01 ? clamp(aSize * pulse * uPixelRatio * distScale, 1.5, 84.0) : 0.0;
+                    }
+                `,
+                fragmentShader: `
+                    uniform float uOpacity;
+                    varying vec3 vColor;
+                    varying float vAlpha;
 
-        // ==========================================
-        // 3. THREE.JS SYSTEM
-        // ==========================================
-        function init3D() {
-            const container = document.getElementById('canvas-container');
-            scene = new THREE.Scene();
-            scene.fog = new THREE.FogExp2(0x000000, 0.002);
-
-            camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 1000);
-            camera.position.z = 100;
-
-            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-            container.appendChild(renderer.domElement);
-
-            groupGold = createParticleSystem('gold', CONFIG.goldCount, 2.0);
-            groupRed = createParticleSystem('red', CONFIG.redCount, 3.5); 
-            groupGift = createParticleSystem('gift', CONFIG.giftCount, 3.0); 
-
-            photoListPromise
-                .then(createPhotos)
-                .catch(err => console.warn('Failed to initialize photos:', err));
-            createDecorations();
-            animate();
+                    void main() {
+                        if (vAlpha <= 0.01) discard;
+                        float d = length(gl_PointCoord - vec2(0.5));
+                        if (d > 0.5) discard;
+                        float core = exp(-d * d * 28.0);
+                        float halo = pow(max(0.0, 1.0 - d * 2.0), 2.15);
+                        float alpha = clamp(halo * 0.72 + core * 0.9, 0.0, 1.0) * vAlpha * uOpacity;
+                        vec3 col = vColor * (0.68 * halo + 1.38 * core);
+                        gl_FragColor = vec4(col, alpha);
+                    }
+                `,
+                transparent: true,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending
+            });
         }
 
-        function createParticleSystem(type, count, size) {
-            const pPositions = [];
-            const pExplodeTargets = [];
-            const pTreeTargets = [];
-            const pHeartTargets = [];
-            const sizes = []; 
-            const phases = []; 
-            
-            for(let i=0; i<count; i++) {
-                // --- TREE ---
-                const h = Math.random() * CONFIG.treeHeight; 
-                const y = h - CONFIG.treeHeight / 2;
-                let radiusRatio = (type === 'gold') ? Math.sqrt(Math.random()) : 0.9 + Math.random()*0.1;
-                const maxR = (1 - (h / CONFIG.treeHeight)) * CONFIG.treeBaseRadius;
-                const r = maxR * radiusRatio; 
-                const theta = Math.random() * Math.PI * 2;
-                pTreeTargets.push(r * Math.cos(theta), y, r * Math.sin(theta));
+        function createSnowShaderMaterial() {
+            return new THREE.ShaderMaterial({
+                uniforms: {
+                    uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+                    uColor: { value: new THREE.Color(appConfig.colors.snow || '#F4F8FF') }
+                },
+                vertexShader: `
+                    attribute float aSize;
+                    attribute float aAlpha;
+                    uniform float uPixelRatio;
+                    varying float vAlpha;
 
-                // --- EXPLODE ---
+                    void main() {
+                        vAlpha = aAlpha;
+                        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                        gl_Position = projectionMatrix * mvPosition;
+                        float distScale = 220.0 / max(1.0, -mvPosition.z);
+                        gl_PointSize = clamp(aSize * uPixelRatio * distScale, 1.2, 34.0);
+                    }
+                `,
+                fragmentShader: `
+                    uniform vec3 uColor;
+                    varying float vAlpha;
+
+                    void main() {
+                        float d = length(gl_PointCoord - vec2(0.5));
+                        if (d > 0.5) discard;
+                        float soft = pow(max(0.0, 1.0 - d * 2.0), 1.7);
+                        gl_FragColor = vec4(uColor, soft * vAlpha);
+                    }
+                `,
+                transparent: true,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending
+            });
+        }
+
+        function computeHeartPoint(tHeart, rFill, scaleH = 2.25) {
+            let hx = 16 * Math.pow(Math.sin(tHeart), 3);
+            let hy = 13 * Math.cos(tHeart) - 5 * Math.cos(2 * tHeart) - 2 * Math.cos(3 * tHeart) - Math.cos(4 * tHeart);
+            hx *= rFill;
+            hy *= rFill;
+            const hz = (Math.random() - 0.5) * 7.5 * rFill;
+            return [hx * scaleH, hy * scaleH + 5, hz];
+        }
+
+        function createTreeParticleSystem(type, count, baseSize) {
+            const pPositions = new Float32Array(count * 3);
+            const pTreeTargets = new Float32Array(count * 3);
+            const pExplodeTargets = new Float32Array(count * 3);
+            const pHeartTargets = new Float32Array(count * 3);
+            const aSizes = new Float32Array(count);
+            const baseSizes = new Float32Array(count);
+            const aColors = new Float32Array(count * 3);
+            const aPhases = new Float32Array(count);
+            const aTwinkles = new Float32Array(count);
+
+            const pineColor = new THREE.Color(appConfig.colors.pine || '#1f8a4c');
+            const pineDark = new THREE.Color('#0d4d2c');
+            const pineBright = new THREE.Color('#4ad285');
+            const garlandColor = new THREE.Color(appConfig.colors.garland || '#ffe7a8');
+            const goldColor = new THREE.Color(appConfig.colors.gold || '#FFD700');
+            const warmWhite = new THREE.Color('#FFF4D6');
+            const redColor = new THREE.Color(appConfig.colors.red || '#FF2E4C');
+            const ornamentPalette = [
+                redColor,
+                new THREE.Color('#FF6B8B'),
+                new THREE.Color('#FFB74D'),
+                new THREE.Color('#FFE082'),
+                new THREE.Color('#80DEEA')
+            ];
+
+            const tmpColor = new THREE.Color();
+            const tiers = 7;
+
+            for (let i = 0; i < count; i++) {
+                let tx = 0, ty = 0, tz = 0;
+                let pSize = baseSize;
+                let twinkleSpeed = 2.5 + Math.random() * 4.5;
+
+                if (type === 'pine') {
+                    const uH = Math.pow(Math.random(), 0.78);
+                    const h = uH * CONFIG.treeHeight;
+                    const tierFrac = (uH * tiers) % 1;
+                    const tierFlare = 0.72 + 0.34 * (1 - tierFrac);
+                    const maxR = (1 - uH) * CONFIG.treeBaseRadius * tierFlare;
+                    const r = maxR * (0.42 + 0.58 * Math.sqrt(Math.random()));
+                    const theta = Math.random() * Math.PI * 2;
+                    tx = r * Math.cos(theta);
+                    ty = h - CONFIG.treeHeight / 2 - (1 - tierFrac) * 1.1;
+                    tz = r * Math.sin(theta);
+                    pSize = baseSize * (0.85 + Math.random() * 0.65);
+                    twinkleSpeed = 1.2 + Math.random() * 1.8;
+
+                    tmpColor.copy(pineDark).lerp(pineColor, 0.35 + uH * 0.5);
+                    if (Math.random() > 0.78) tmpColor.lerp(pineBright, 0.45);
+                } else if (type === 'garland') {
+                    const strand = i % 2;
+                    const progress = i / count;
+                    const h = progress * (CONFIG.treeHeight - 2);
+                    const turns = 5.5;
+                    const theta = progress * Math.PI * 2 * turns + strand * Math.PI;
+                    const maxR = (1 - h / CONFIG.treeHeight) * (CONFIG.treeBaseRadius + 1.2);
+                    const wave = Math.sin(progress * Math.PI * 22) * 0.9;
+                    const jitter = (Math.random() - 0.5) * 1.1;
+                    tx = (maxR + jitter) * Math.cos(theta);
+                    ty = h - CONFIG.treeHeight / 2 + wave;
+                    tz = (maxR + jitter) * Math.sin(theta);
+                    pSize = baseSize * (0.9 + Math.random() * 0.9);
+                    twinkleSpeed = 3.2 + Math.random() * 3.5;
+
+                    tmpColor.copy(garlandColor).lerp(warmWhite, Math.random() * 0.55);
+                } else if (type === 'gold') {
+                    const uH = Math.pow(Math.random(), 0.85);
+                    const h = uH * CONFIG.treeHeight;
+                    const tierFrac = (uH * tiers) % 1;
+                    const tierFlare = 0.82 + 0.24 * (1 - tierFrac);
+                    const maxR = (1 - uH) * CONFIG.treeBaseRadius * tierFlare;
+                    const r = maxR * (0.55 + 0.48 * Math.sqrt(Math.random()));
+                    const theta = Math.random() * Math.PI * 2;
+                    tx = r * Math.cos(theta);
+                    ty = h - CONFIG.treeHeight / 2;
+                    tz = r * Math.sin(theta);
+                    pSize = baseSize * (0.7 + Math.random() * 1.15);
+                    twinkleSpeed = 3.0 + Math.random() * 5.0;
+
+                    tmpColor.copy(goldColor).lerp(warmWhite, Math.random() * 0.45);
+                } else if (type === 'red') {
+                    const uH = Math.random() * 0.95;
+                    const h = uH * CONFIG.treeHeight;
+                    const maxR = (1 - uH) * CONFIG.treeBaseRadius;
+                    const r = maxR * (0.86 + Math.random() * 0.16);
+                    const theta = Math.random() * Math.PI * 2;
+                    tx = r * Math.cos(theta);
+                    ty = h - CONFIG.treeHeight / 2;
+                    tz = r * Math.sin(theta);
+                    pSize = baseSize * (0.95 + Math.random() * 0.75);
+                    twinkleSpeed = 2.0 + Math.random() * 3.5;
+
+                    tmpColor.copy(ornamentPalette[i % ornamentPalette.length]);
+                } else {
+                    const h = Math.random() * (CONFIG.treeHeight * 0.88);
+                    const maxR = (1 - h / CONFIG.treeHeight) * CONFIG.treeBaseRadius;
+                    const r = maxR * (0.85 + Math.random() * 0.18);
+                    const theta = Math.random() * Math.PI * 2;
+                    tx = r * Math.cos(theta);
+                    ty = h - CONFIG.treeHeight / 2;
+                    tz = r * Math.sin(theta);
+                    tmpColor.set(appConfig.colors.gift || '#FFFFFF');
+                }
+
+                pTreeTargets[i * 3] = tx;
+                pTreeTargets[i * 3 + 1] = ty;
+                pTreeTargets[i * 3 + 2] = tz;
+
+                pPositions[i * 3] = tx;
+                pPositions[i * 3 + 1] = ty;
+                pPositions[i * 3 + 2] = tz;
+
+                // Explode target
                 const u = Math.random();
                 const v = Math.random();
                 const phi = Math.acos(2 * v - 1);
                 const lam = 2 * Math.PI * u;
-                let radMult = (type === 'gift') ? 1.2 : 1.0;
+                const radMult = (type === 'gift') ? 1.18 : (type === 'pine' ? 0.92 : 1.0);
                 const rad = CONFIG.explodeRadius * Math.cbrt(Math.random()) * radMult;
-                pExplodeTargets.push(rad * Math.sin(phi) * Math.cos(lam), rad * Math.sin(phi) * Math.sin(lam), rad * Math.cos(phi));
+                pExplodeTargets[i * 3] = rad * Math.sin(phi) * Math.cos(lam);
+                pExplodeTargets[i * 3 + 1] = rad * Math.sin(phi) * Math.sin(lam);
+                pExplodeTargets[i * 3 + 2] = rad * Math.cos(phi);
 
-                // --- SOFT HEART ---
-                const tHeart = Math.random() * Math.PI * 2;
-                let hx = 16 * Math.pow(Math.sin(tHeart), 3);
-                let hy = 13 * Math.cos(tHeart) - 5 * Math.cos(2*tHeart) - 2 * Math.cos(3*tHeart) - Math.cos(4*tHeart);
-                
-                const rFill = Math.pow(Math.random(), 0.3);
-                hx *= rFill; hy *= rFill;
-                let hz = (Math.random() - 0.5) * 8 * rFill; 
-                
-                const noise = 1.0;
-                hx += (Math.random() - 0.5) * noise;
-                hy += (Math.random() - 0.5) * noise;
-                hz += (Math.random() - 0.5) * noise;
+                // Heart target
+                const tHeart = (type === 'garland')
+                    ? (i / count) * Math.PI * 2
+                    : Math.random() * Math.PI * 2;
+                const rFill = (type === 'garland')
+                    ? 0.96 + Math.random() * 0.06
+                    : Math.pow(Math.random(), 0.34);
+                const [hx, hy, hz] = computeHeartPoint(tHeart, rFill);
+                pHeartTargets[i * 3] = hx + (Math.random() - 0.5) * 0.9;
+                pHeartTargets[i * 3 + 1] = hy + (Math.random() - 0.5) * 0.9;
+                pHeartTargets[i * 3 + 2] = hz + (Math.random() - 0.5) * 0.9;
 
-                const scaleH = 2.2;
-                pHeartTargets.push(hx * scaleH, hy * scaleH + 5, hz); 
+                aSizes[i] = pSize;
+                baseSizes[i] = pSize;
+                aPhases[i] = Math.random() * Math.PI * 2;
+                aTwinkles[i] = twinkleSpeed;
 
-                // --- INIT ---
-                pPositions.push(pTreeTargets[i*3], pTreeTargets[i*3+1], pTreeTargets[i*3+2]);
-                sizes.push(size);
-                phases.push(Math.random() * Math.PI * 2);
+                aColors[i * 3] = tmpColor.r;
+                aColors[i * 3 + 1] = tmpColor.g;
+                aColors[i * 3 + 2] = tmpColor.b;
             }
 
             const geo = new THREE.BufferGeometry();
-            geo.setAttribute('position', new THREE.Float32BufferAttribute(pPositions, 3));
-            geo.setAttribute('size', new THREE.Float32BufferAttribute(sizes, 1));
-            
-            const colors = new Float32Array(count * 3);
-            const baseColor = new THREE.Color();
-            if(type === 'gold') baseColor.setHex(0xFFD700);
-            else if(type === 'red') baseColor.setHex(0xFF0000);
-            else baseColor.setHex(0xFFFFFF);
+            geo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+            geo.setAttribute('aSize', new THREE.BufferAttribute(aSizes, 1));
+            geo.setAttribute('aColor', new THREE.BufferAttribute(aColors, 3));
+            geo.setAttribute('aPhase', new THREE.BufferAttribute(aPhases, 1));
+            geo.setAttribute('aTwinkle', new THREE.BufferAttribute(aTwinkles, 1));
 
-            for(let i=0; i<count; i++) {
-                colors[i*3] = baseColor.r;
-                colors[i*3+1] = baseColor.g;
-                colors[i*3+2] = baseColor.b;
-            }
-            geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-            
-            geo.userData = { 
-                tree: pTreeTargets, explode: pExplodeTargets, heart: pHeartTargets, 
-                phases: phases, baseColor: baseColor, baseSize: size
+            geo.userData = {
+                tree: pTreeTargets,
+                explode: pExplodeTargets,
+                heart: pHeartTargets,
+                baseSizes,
+                type
             };
 
-            const mat = new THREE.PointsMaterial({
-                size: size,
-                map: textures[type],
-                transparent: true, opacity: 1.0,
-                vertexColors: true, 
-                blending: (type === 'gift') ? THREE.NormalBlending : THREE.AdditiveBlending, 
-                depthWrite: false,
-                sizeAttenuation: true
-            });
+            let mat;
+            if (type === 'gift') {
+                mat = new THREE.PointsMaterial({
+                    size: baseSize,
+                    map: textures.gift,
+                    transparent: true,
+                    opacity: 0.95,
+                    depthWrite: false,
+                    blending: THREE.NormalBlending,
+                    sizeAttenuation: true
+                });
+            } else {
+                const opacity = type === 'pine' ? 0.72 : 0.95;
+                const minTwinkle = type === 'pine' ? 0.8 : 0.58;
+                mat = createGlowShaderMaterial(opacity, minTwinkle);
+            }
 
             const points = new THREE.Points(geo, mat);
             scene.add(points);
             return points;
         }
 
+        function createStarfield(count) {
+            const positions = new Float32Array(count * 3);
+            const colors = new Float32Array(count * 3);
+            const sizes = new Float32Array(count);
+            const phases = new Float32Array(count);
+            const twinkles = new Float32Array(count);
+            const starPalette = [
+                new THREE.Color('#FFF8E7'),
+                new THREE.Color('#D8ECFF'),
+                new THREE.Color('#FFE2A8')
+            ];
+
+            for (let i = 0; i < count; i++) {
+                positions[i * 3] = (Math.random() - 0.5) * 320;
+                positions[i * 3 + 1] = (Math.random() - 0.35) * 200;
+                positions[i * 3 + 2] = -75 - Math.random() * 145;
+                sizes[i] = 0.8 + Math.random() * 1.9;
+                phases[i] = Math.random() * Math.PI * 2;
+                twinkles[i] = 1.0 + Math.random() * 2.5;
+                const c = starPalette[i % starPalette.length];
+                colors[i * 3] = c.r;
+                colors[i * 3 + 1] = c.g;
+                colors[i * 3 + 2] = c.b;
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+            geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+            geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+            geo.setAttribute('aTwinkle', new THREE.BufferAttribute(twinkles, 1));
+
+            const mat = createGlowShaderMaterial(0.7, 0.45);
+            const pts = new THREE.Points(geo, mat);
+            scene.add(pts);
+            return pts;
+        }
+
+        function createSnowLayer(count, isNear) {
+            const positions = new Float32Array(count * 3);
+            const sizes = new Float32Array(count);
+            const alphas = new Float32Array(count);
+            const speeds = new Float32Array(count);
+            const drifts = new Float32Array(count);
+            const phases = new Float32Array(count);
+
+            for (let i = 0; i < count; i++) {
+                positions[i * 3] = (Math.random() - 0.5) * (isNear ? 160 : 230);
+                positions[i * 3 + 1] = (Math.random() - 0.5) * 150;
+                positions[i * 3 + 2] = isNear ? (-20 + Math.random() * 90) : (-120 + Math.random() * 85);
+                sizes[i] = isNear ? (1.9 + Math.random() * 2.5) : (0.9 + Math.random() * 1.4);
+                alphas[i] = isNear ? (0.45 + Math.random() * 0.42) : (0.28 + Math.random() * 0.35);
+                speeds[i] = isNear ? (7.5 + Math.random() * 6.5) : (4.0 + Math.random() * 4.5);
+                drifts[i] = isNear ? (3.0 + Math.random() * 3.5) : (1.5 + Math.random() * 2.0);
+                phases[i] = Math.random() * Math.PI * 2;
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+            geo.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
+            geo.userData = { speeds, drifts, phases, spanX: isNear ? 80 : 115 };
+
+            const mat = createSnowShaderMaterial();
+            const pts = new THREE.Points(geo, mat);
+            scene.add(pts);
+            return pts;
+        }
+
+        function updateSnowLayer(pts, dt, time) {
+            if (!pts) return;
+            const pos = pts.geometry.attributes.position.array;
+            const { speeds, drifts, phases, spanX } = pts.geometry.userData;
+            const count = speeds.length;
+            for (let i = 0; i < count; i++) {
+                const idx = i * 3;
+                pos[idx + 1] -= speeds[i] * dt;
+                pos[idx] += Math.sin(time * 0.8 + phases[i]) * drifts[i] * dt;
+                if (pos[idx + 1] < -75) {
+                    pos[idx + 1] = 75;
+                    pos[idx] = (Math.random() - 0.5) * spanX * 2;
+                }
+            }
+            pts.geometry.attributes.position.needsUpdate = true;
+        }
+
+        // ==========================================
+        // 6. PHOTO MANAGEMENT & GPU CLEANUP
+        // ==========================================
+        function calcPhotoPlaneSize(w, h) {
+            const safeW = (w && w > 0) ? w : 1;
+            const safeH = (h && h > 0) ? h : 1;
+            const aspect = safeW / safeH;
+            const maxDim = 8;
+            return {
+                pw: aspect >= 1 ? maxDim : maxDim * aspect,
+                ph: aspect >= 1 ? maxDim / aspect : maxDim
+            };
+        }
+
         function applyPhotoTexture(mesh, border, tex) {
             const img = tex.image;
             const w = (img && (img.naturalWidth || img.width)) || 1;
             const h = (img && (img.naturalHeight || img.height)) || 1;
-            const aspect = w / h;
-            const maxDim = 8;
-            const pw = aspect >= 1 ? maxDim : maxDim * aspect;
-            const ph = aspect >= 1 ? maxDim / aspect : maxDim;
+            const { pw, ph } = calcPhotoPlaneSize(w, h);
 
-            mesh.geometry.dispose();
-            mesh.geometry = new THREE.PlaneGeometry(pw, ph);
-            border.geometry.dispose();
-            border.geometry = new THREE.PlaneGeometry(pw + 0.8, ph + 0.8);
+            if (mesh.userData.pw !== pw || mesh.userData.ph !== ph) {
+                mesh.geometry.dispose();
+                mesh.geometry = new THREE.PlaneGeometry(pw, ph);
+                border.geometry.dispose();
+                border.geometry = new THREE.PlaneGeometry(pw + 0.8, ph + 0.8);
+                mesh.userData.pw = pw;
+                mesh.userData.ph = ph;
+            }
+
+            if (mesh.material.map && mesh.material.map !== tex) {
+                mesh.material.map.dispose();
+            }
 
             tex.minFilter = THREE.LinearFilter;
             tex.generateMipmaps = false;
@@ -379,33 +1759,211 @@
             mesh.material.needsUpdate = true;
         }
 
-        function createPhotos(entries) {
-            if (!Array.isArray(entries) || entries.length === 0) return;
+        function loadFirstAvailableTexture(candidates, onSuccess, index = 0) {
+            if (index >= candidates.length) return;
+            const url = candidates[index];
+            loader.load(
+                url,
+                (tex) => onSuccess(tex, url),
+                undefined,
+                () => loadFirstAvailableTexture(candidates, onSuccess, index + 1)
+            );
+        }
 
-            const borderMat = new THREE.MeshBasicMaterial({ color: 0xFFD700 });
+        function upgradePhotoToFull(mesh) {
+            if (!mesh || !mesh.userData || mesh.userData.fullRequested) return;
+            const fullUrl = mesh.userData.fullUrl;
+            if (!fullUrl || mesh.userData.loadedUrl === fullUrl) {
+                mesh.userData.fullRequested = true;
+                return;
+            }
+            mesh.userData.fullRequested = true;
+            loader.load(
+                fullUrl,
+                (tex) => {
+                    if (!photoMeshes.includes(mesh)) {
+                        tex.dispose();
+                        return;
+                    }
+                    mesh.userData.loadedUrl = fullUrl;
+                    applyPhotoTexture(mesh, mesh.userData.border, tex);
+                },
+                undefined,
+                () => {}
+            );
+        }
+
+        function clearPhotoMeshes() {
+            photoMeshes.forEach((mesh) => {
+                if (scene) scene.remove(mesh);
+                if (mesh.userData && mesh.userData.border && mesh.userData.border.geometry) {
+                    mesh.userData.border.geometry.dispose();
+                }
+                if (mesh.geometry) mesh.geometry.dispose();
+                if (mesh.material) {
+                    if (mesh.material.map) mesh.material.map.dispose();
+                    mesh.material.dispose();
+                }
+            });
+            photoMeshes = [];
+
+            if (photoBorderMaterial) {
+                photoBorderMaterial.dispose();
+                photoBorderMaterial = null;
+            }
+
+            activeBlobUrls.forEach(url => URL.revokeObjectURL(url));
+            activeBlobUrls = [];
+        }
+
+        function setActivePhotos(entries) {
+            clearPhotoMeshes();
+            if (!scene || !Array.isArray(entries) || entries.length === 0) {
+                selectedIndex = 0;
+                updateStatusPill();
+                return;
+            }
+
+            photoBorderMaterial = new THREE.MeshBasicMaterial({
+                color: new THREE.Color(appConfig.colors.photoBorder || '#FFD700')
+            });
 
             entries.forEach((entry) => {
+                const { pw, ph } = entry.width && entry.height
+                    ? calcPhotoPlaneSize(entry.width, entry.height)
+                    : { pw: 8, ph: 8 };
                 const mat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, side: THREE.DoubleSide });
-                const mesh = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), mat);
-                const border = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 8.8), borderMat);
+                const mesh = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), mat);
+                const border = new THREE.Mesh(new THREE.PlaneGeometry(pw + 0.8, ph + 0.8), photoBorderMaterial);
                 border.position.z = -0.1;
                 mesh.add(border);
                 mesh.visible = false;
                 mesh.scale.set(0, 0, 0);
+                mesh.userData = {
+                    border,
+                    fullUrl: entry.fullUrl || null,
+                    loadedUrl: null,
+                    fullRequested: false,
+                    pw,
+                    ph
+                };
                 scene.add(mesh);
                 photoMeshes.push(mesh);
 
-                loader.load(
-                    entry.url,
-                    (tex) => applyPhotoTexture(mesh, border, tex),
-                    undefined,
-                    () => {
-                        if (entry.fallbackUrl) {
-                            loader.load(entry.fallbackUrl, (tex) => applyPhotoTexture(mesh, border, tex));
-                        }
+                const candidates = [entry.thumbUrl, entry.fullUrl, entry.originalUrl, entry.fallbackUrl]
+                    .filter((u, idx, arr) => Boolean(u) && arr.indexOf(u) === idx);
+                loadFirstAvailableTexture(candidates, (tex, loadedUrl) => {
+                    if (!photoMeshes.includes(mesh)) {
+                        tex.dispose();
+                        return;
                     }
-                );
+                    mesh.userData.loadedUrl = loadedUrl;
+                    applyPhotoTexture(mesh, border, tex);
+                });
             });
+
+            selectedIndex = Math.max(0, Math.min(selectedIndex, photoMeshes.length - 1));
+            updateStatusPill();
+        }
+
+        function buildEntriesFromCustomRecords(records) {
+            return records.map(rec => {
+                const thumbUrl = rec.thumbBlob ? URL.createObjectURL(rec.thumbBlob) : null;
+                const fullUrl = rec.fullBlob ? URL.createObjectURL(rec.fullBlob) : thumbUrl;
+                if (thumbUrl) activeBlobUrls.push(thumbUrl);
+                if (fullUrl && fullUrl !== thumbUrl) activeBlobUrls.push(fullUrl);
+                return {
+                    fullUrl,
+                    thumbUrl: thumbUrl || fullUrl,
+                    originalUrl: null,
+                    fallbackUrl: null,
+                    width: rec.width || null,
+                    height: rec.height || null,
+                    caption: rec.name || ''
+                };
+            });
+        }
+
+        function applyPhotoSource(source) {
+            if (source === 'custom' && customPhotoRecords.length > 0) {
+                activeSource = 'custom';
+                const entries = buildEntriesFromCustomRecords(customPhotoRecords);
+                setActivePhotos(entries);
+            } else {
+                activeSource = 'default';
+                setActivePhotos(defaultPhotoEntries);
+            }
+            updateSourceTabsUI();
+        }
+
+        // ==========================================
+        // 7. DECORATIONS & DYNAMIC LOVE TEXT
+        // ==========================================
+        function wrapCanvasLines(ctx, text, maxWidth) {
+            const words = text.trim().split(/\s+/);
+            if (words.length <= 1) return [text.trim()];
+            const lines = [];
+            let current = words[0];
+            for (let i = 1; i < words.length; i++) {
+                const test = `${current} ${words[i]}`;
+                if (ctx.measureText(test).width <= maxWidth) {
+                    current = test;
+                } else {
+                    lines.push(current);
+                    current = words[i];
+                }
+            }
+            lines.push(current);
+            return lines.slice(0, 2);
+        }
+
+        function renderLoveTexture(text) {
+            const displayText = (text && text.trim()) ? text.trim() : (appConfig.loveText || DEFAULT_CONFIG.loveText);
+            currentLoveText = displayText;
+
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024;
+            canvas.height = 280;
+            const ctx = canvas.getContext('2d');
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = appConfig.colors.loveFill || '#FF80AB';
+            ctx.shadowColor = appConfig.colors.loveShadow || '#D81B60';
+            ctx.shadowBlur = 36;
+
+            let fontSize = 108;
+            const maxW = 920;
+            while (fontSize > 48) {
+                ctx.font = `700 ${fontSize}px "Quicksand", "Segoe UI", sans-serif`;
+                if (ctx.measureText(displayText).width <= maxW) break;
+                fontSize -= 6;
+            }
+
+            ctx.font = `700 ${fontSize}px "Quicksand", "Segoe UI", sans-serif`;
+            if (ctx.measureText(displayText).width <= maxW) {
+                ctx.fillText(displayText, 512, 140);
+            } else {
+                const twoLineSize = Math.max(44, Math.min(72, fontSize));
+                ctx.font = `700 ${twoLineSize}px "Quicksand", "Segoe UI", sans-serif`;
+                const lines = wrapCanvasLines(ctx, displayText, maxW);
+                if (lines.length === 1) {
+                    ctx.fillText(lines[0], 512, 140, maxW);
+                } else {
+                    ctx.fillText(lines[0], 512, 96, maxW);
+                    ctx.fillText(lines[1], 512, 184, maxW);
+                }
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.minFilter = THREE.LinearFilter;
+            tex.generateMipmaps = false;
+
+            if (loveMesh) {
+                if (loveMesh.material.map) loveMesh.material.map.dispose();
+                loveMesh.material.map = tex;
+                loveMesh.material.needsUpdate = true;
+            }
+            return tex;
         }
 
         function createDecorations() {
@@ -413,186 +1971,464 @@
             const canvas = document.createElement('canvas');
             canvas.width = 1024; canvas.height = 256;
             const ctx = canvas.getContext('2d');
-            ctx.font = 'bold italic 90px "Times New Roman"';
-            ctx.fillStyle = '#FFD700'; ctx.textAlign = 'center';
-            ctx.shadowColor = "#FF0000"; ctx.shadowBlur = 40; 
-            ctx.fillText("MERRY CHRISTMAS", 512, 130);
+            ctx.font = 'bold italic 88px "Playfair Display", "Times New Roman", serif';
+            const titleGrad = ctx.createLinearGradient(0, 50, 0, 175);
+            titleGrad.addColorStop(0, '#FFF6CC');
+            titleGrad.addColorStop(0.55, appConfig.colors.titleFill || '#FFE082');
+            titleGrad.addColorStop(1, '#F6B94E');
+            ctx.fillStyle = titleGrad;
+            ctx.textAlign = 'center';
+            ctx.shadowColor = appConfig.colors.titleShadow || '#C62828';
+            ctx.shadowBlur = 38;
+            ctx.fillText(appConfig.titleText || 'MERRY CHRISTMAS', 512, 136);
             const tex = new THREE.CanvasTexture(canvas);
-            const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending });
+            const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
             titleMesh = new THREE.Mesh(new THREE.PlaneGeometry(60, 15), mat);
             titleMesh.position.set(0, 50, 0);
             scene.add(titleMesh);
 
-            // STAR
-            const starCanvas = document.createElement('canvas');
-            starCanvas.width = 128; starCanvas.height = 128;
-            const sCtx = starCanvas.getContext('2d');
-            sCtx.fillStyle = "#FFFF00"; sCtx.shadowColor="#FFF"; sCtx.shadowBlur=20;
-            sCtx.beginPath();
-            const cx=64, cy=64, outer=50, inner=20;
-            for(let i=0; i<5; i++){
-                sCtx.lineTo(cx + Math.cos((18+i*72)/180*Math.PI)*outer, cy - Math.sin((18+i*72)/180*Math.PI)*outer);
-                sCtx.lineTo(cx + Math.cos((54+i*72)/180*Math.PI)*inner, cy - Math.sin((54+i*72)/180*Math.PI)*inner);
-            }
-            sCtx.closePath(); sCtx.fill();
-            const starTex = new THREE.CanvasTexture(starCanvas);
-            const starMat = new THREE.MeshBasicMaterial({ map: starTex, transparent: true, blending: THREE.AdditiveBlending });
-            starMesh = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), starMat);
-            starMesh.position.set(0, CONFIG.treeHeight/2 + 2, 0);
-            scene.add(starMesh);
+            // MULTI-LAYER PINNACLE STAR
+            starGroup = new THREE.Group();
+            starGroup.position.set(0, CONFIG.treeHeight / 2 + 2.5, 0);
 
-            // I LOVE YOU TEXT
-            const loveCanvas = document.createElement('canvas');
-            loveCanvas.width = 1024; loveCanvas.height = 256;
-            const lCtx = loveCanvas.getContext('2d');
-            lCtx.font = 'bold 120px "Segoe UI", sans-serif';
-            lCtx.fillStyle = '#FF69B4'; lCtx.textAlign = 'center';
-            lCtx.shadowColor = "#FF1493"; lCtx.shadowBlur = 40; 
-            lCtx.fillText("Khai dep trai", 512, 130);
-            const loveTex = new THREE.CanvasTexture(loveCanvas);
-            const loveMat = new THREE.MeshBasicMaterial({ map: loveTex, transparent: true, blending: THREE.AdditiveBlending });
-            loveMesh = new THREE.Mesh(new THREE.PlaneGeometry(70, 18), loveMat);
+            const haloMesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(24, 24),
+                new THREE.MeshBasicMaterial({ map: textures.halo, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.78 })
+            );
+            starFlareMesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(18, 18),
+                new THREE.MeshBasicMaterial({ map: textures.flare, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.85 })
+            );
+            const starCoreMesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(10.5, 10.5),
+                new THREE.MeshBasicMaterial({ map: textures.starCore, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
+            );
+            starGroup.add(haloMesh, starFlareMesh, starCoreMesh);
+            scene.add(starGroup);
+
+            // WARM FLOOR MAGIC RING
+            floorGlowMesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(CONFIG.treeBaseRadius * 2.4, CONFIG.treeBaseRadius * 2.4),
+                new THREE.MeshBasicMaterial({ map: textures.floorRing, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+            );
+            floorGlowMesh.rotation.x = -Math.PI / 2;
+            floorGlowMesh.position.set(0, -CONFIG.treeHeight / 2 - 2.5, 0);
+            scene.add(floorGlowMesh);
+
+            // HEART TEXT
+            const initialLove = customLoveTextOverride !== null ? customLoveTextOverride : appConfig.loveText;
+            const loveTex = renderLoveTexture(initialLove);
+            const loveMat = new THREE.MeshBasicMaterial({ map: loveTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+            loveMesh = new THREE.Mesh(new THREE.PlaneGeometry(68, 18.6), loveMat);
             loveMesh.position.set(0, 0, 20);
             loveMesh.visible = false;
             scene.add(loveMesh);
         }
 
-        function updateParticleGroup(group, type, targetState, speed, handRotY, time) {
-            const positions = group.geometry.attributes.position.array;
-            const sizes = group.geometry.attributes.size.array;
-            const colors = group.geometry.attributes.color.array;
-            const phases = group.geometry.userData.phases;
-            const baseColor = group.geometry.userData.baseColor;
-            const baseSize = group.geometry.userData.baseSize;
-            
+        function init3D() {
+            if (scene) return;
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(new THREE.Color(appConfig.colors.fog || '#0a172e').getHex(), 0.0015);
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = 100;
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setClearColor(0x000000, 0);
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            container.appendChild(renderer.domElement);
+
+            const densityScale = window.innerWidth < 768 ? 0.65 : 1.0;
+
+            if (appConfig.snow && appConfig.snow.enabled !== false) {
+                starfieldPoints = createStarfield(Math.round((appConfig.snow.starCount || 220) * densityScale));
+                snowFarPoints = createSnowLayer(Math.round((appConfig.snow.farCount || 550) * densityScale), false);
+                snowNearPoints = createSnowLayer(Math.round((appConfig.snow.nearCount || 180) * densityScale), true);
+            }
+
+            groupPine = createTreeParticleSystem('pine', Math.round((CONFIG.pineCount || 1400) * densityScale), 2.3);
+            groupGarland = createTreeParticleSystem('garland', Math.round((CONFIG.garlandCount || 700) * densityScale), 2.4);
+            groupGold = createTreeParticleSystem('gold', Math.round((CONFIG.goldCount || 1800) * densityScale), 2.1);
+            groupRed = createTreeParticleSystem('red', Math.round((CONFIG.redCount || 360) * densityScale), 3.3);
+            groupGift = createTreeParticleSystem('gift', Math.round((CONFIG.giftCount || 140) * densityScale), 3.0);
+
+            createDecorations();
+            applyPhotoSource(activeSource);
+            animate();
+        }
+
+        // ==========================================
+        // 8. ANIMATION LOOP (DELTA-TIME & GC-FREE)
+        // ==========================================
+        function updateParticleGroup(group, targetState, lerpSpeed, handRotY, time, dt) {
+            if (!group) return;
+            const posAttr = group.geometry.attributes.position;
+            const positions = posAttr.array;
+            const { tree, explode, heart, baseSizes, type } = group.geometry.userData;
+
             const targetKey = (targetState === 'TREE') ? 'tree' : (targetState === 'HEART' ? 'heart' : 'explode');
             const targets = group.geometry.userData[(targetState === 'PHOTO') ? 'explode' : targetKey];
 
-            for(let i=0; i<positions.length; i++) {
-                positions[i] += (targets[i] - positions[i]) * speed;
+            for (let i = 0; i < positions.length; i++) {
+                positions[i] += (targets[i] - positions[i]) * lerpSpeed;
             }
-            group.geometry.attributes.position.needsUpdate = true;
-            
+            posAttr.needsUpdate = true;
+
+            if (group.material && group.material.uniforms && group.material.uniforms.uTime) {
+                group.material.uniforms.uTime.value = time;
+            }
+
+            const sizeAttr = group.geometry.attributes.aSize;
+            const sizes = sizeAttr ? sizeAttr.array : null;
             const count = positions.length / 3;
-            
+
             if (targetState === 'TREE') {
                 group.scale.set(1, 1, 1);
-                group.rotation.y += 0.003;
-                
-                for(let i=0; i<count; i++) {
-                    sizes[i] = baseSize;
-                    let brightness = 1.0;
-                    if(type === 'red') {
-                        brightness = 0.5 + 0.5 * Math.sin(time * 3 + phases[i]);
-                    } else if(type === 'gold') {
-                        brightness = 0.8 + 0.4 * Math.sin(time * 10 + phases[i]);
-                    }
-                    colors[i*3]   = baseColor.r * brightness;
-                    colors[i*3+1] = baseColor.g * brightness;
-                    colors[i*3+2] = baseColor.b * brightness;
+                group.rotation.y += 0.19 * dt;
+                if (sizes) {
+                    for (let i = 0; i < count; i++) sizes[i] = baseSizes[i];
+                    sizeAttr.needsUpdate = true;
                 }
-                group.geometry.attributes.color.needsUpdate = true;
-                group.geometry.attributes.size.needsUpdate = true;
-
             } else if (targetState === 'HEART') {
-                group.rotation.y = 0;
-                const beatScale = 1 + Math.abs(Math.sin(time * 3)) * 0.15;
+                group.rotation.y += (0 - group.rotation.y) * Math.min(1, dt * 6);
+                const beatScale = 1 + Math.abs(Math.sin(time * 3)) * 0.14;
                 group.scale.set(beatScale, beatScale, beatScale);
-
-                for(let i=0; i<count; i++) {
-                    colors[i*3] = baseColor.r; colors[i*3+1] = baseColor.g; colors[i*3+2] = baseColor.b;
-                    if (i % 3 === 0) sizes[i] = baseSize;
-                    else sizes[i] = 0;
-                }
-                group.geometry.attributes.color.needsUpdate = true;
-                group.geometry.attributes.size.needsUpdate = true;
-
-            } else {
-                // EXPLODE / PHOTO
-                group.scale.set(1,1,1);
-                group.rotation.y += (handRotY - group.rotation.y) * 0.1;
-
-                for(let i=0; i<count; i++) {
-                    sizes[i] = baseSize;
-                    let brightness = 1.0;
-                    if(type === 'gold' || type === 'red') {
-                        brightness = 0.8 + 0.5 * Math.sin(time * 12 + phases[i]);
+                if (sizes) {
+                    const keepModulo = type === 'pine' ? 4 : (type === 'gold' ? 2 : 1);
+                    for (let i = 0; i < count; i++) {
+                        sizes[i] = (i % keepModulo === 0) ? baseSizes[i] : 0.0;
                     }
-                    colors[i*3]   = baseColor.r * brightness;
-                    colors[i*3+1] = baseColor.g * brightness;
-                    colors[i*3+2] = baseColor.b * brightness;
+                    sizeAttr.needsUpdate = true;
                 }
-                group.geometry.attributes.size.needsUpdate = true;
-                group.geometry.attributes.color.needsUpdate = true;
+            } else {
+                group.scale.set(1, 1, 1);
+                group.rotation.y += (handRotY - group.rotation.y) * Math.min(1, dt * 6);
+                if (sizes) {
+                    for (let i = 0; i < count; i++) sizes[i] = baseSizes[i];
+                    sizeAttr.needsUpdate = true;
+                }
             }
         }
 
         function animate() {
             requestAnimationFrame(animate);
-            const time = Date.now() * 0.001;
-            const speed = 0.08;
-            const handRotY = (handX - 0.5) * 4.0;
+            if (tabHidden || !renderer || !scene || !camera) return;
 
-            updateParticleGroup(groupGold, 'gold', state, speed, handRotY, time);
-            updateParticleGroup(groupRed, 'red', state, speed, handRotY, time);
-            updateParticleGroup(groupGift, 'gift', state, speed, handRotY, time);
+            const dt = Math.min(0.05, clock.getDelta() || 0.016);
+            const time = clock.elapsedTime;
+            const lerpSpeed = 1 - Math.pow(0.008, dt);
+            const handRotY = (handX - 0.5) * 4.0 + manualRotOffset;
+
+            if (starfieldPoints && starfieldPoints.material.uniforms) {
+                starfieldPoints.material.uniforms.uTime.value = time;
+            }
+            updateSnowLayer(snowFarPoints, dt, time);
+            updateSnowLayer(snowNearPoints, dt, time);
+
+            updateParticleGroup(groupPine, state, lerpSpeed, handRotY, time, dt);
+            updateParticleGroup(groupGarland, state, lerpSpeed, handRotY, time, dt);
+            updateParticleGroup(groupGold, state, lerpSpeed, handRotY, time, dt);
+            updateParticleGroup(groupRed, state, lerpSpeed, handRotY, time, dt);
+            updateParticleGroup(groupGift, state, lerpSpeed, handRotY, time, dt);
+
+            const responsiveTextScale = Math.min(1, camera.aspect * 1.15);
 
             if (state === 'TREE') {
-                titleMesh.visible = true; starMesh.visible = true; loveMesh.visible = false;
-                titleMesh.scale.lerp(new THREE.Vector3(1,1,1), 0.1);
-                starMesh.rotation.z -= 0.02; 
-                starMesh.material.opacity = 0.7 + 0.3*Math.sin(time*5);
-                photoMeshes.forEach(m => { m.scale.lerp(new THREE.Vector3(0,0,0), 0.1); m.visible = false; });
+                titleMesh.visible = true;
+                starGroup.visible = true;
+                floorGlowMesh.visible = true;
+                loveMesh.visible = false;
 
+                _titleScaleVec.set(responsiveTextScale, responsiveTextScale, 1);
+                titleMesh.scale.lerp(_titleScaleVec, lerpSpeed);
+                starFlareMesh.rotation.z -= 0.45 * dt;
+                const starPulse = 0.88 + 0.14 * Math.sin(time * 3.6);
+                starGroup.scale.set(starPulse, starPulse, 1);
+                floorGlowMesh.material.opacity = 0.72 + 0.22 * Math.sin(time * 2.2);
+
+                photoMeshes.forEach(m => {
+                    m.scale.lerp(_zeroVec, lerpSpeed);
+                    if (m.scale.x < 0.02) m.visible = false;
+                });
             } else if (state === 'HEART') {
-                titleMesh.visible = false; starMesh.visible = false; loveMesh.visible = true;
+                titleMesh.visible = false;
+                starGroup.visible = false;
+                floorGlowMesh.visible = false;
+                loveMesh.visible = true;
                 photoMeshes.forEach(m => { m.visible = false; });
-                const s = 1 + Math.abs(Math.sin(time*3))*0.1;
-                loveMesh.scale.set(s,s,1);
 
+                const beat = (1 + Math.abs(Math.sin(time * 3)) * 0.1) * responsiveTextScale;
+                loveMesh.scale.set(beat, beat, 1);
             } else if (state === 'EXPLODE') {
-                titleMesh.visible = false; starMesh.visible = false; loveMesh.visible = false;
+                titleMesh.visible = false;
+                starGroup.visible = false;
+                floorGlowMesh.visible = false;
+                loveMesh.visible = false;
+
                 if (photoMeshes.length > 0) {
-                    const baseAngle = groupGold.rotation.y; 
+                    const baseAngle = groupGold.rotation.y;
                     const angleStep = (Math.PI * 2) / photoMeshes.length;
                     const orbitR = Math.max(CONFIG.photoOrbitRadius, photoMeshes.length * 2.5);
-                    let bestIdx = 0; let maxZ = -999;
+                    let bestIdx = 0;
+                    let maxZ = -999;
+
                     photoMeshes.forEach((mesh, i) => {
                         mesh.visible = true;
                         const angle = baseAngle + i * angleStep;
                         const x = Math.sin(angle) * orbitR;
                         const z = Math.cos(angle) * orbitR;
-                        const y = Math.sin(time + i) * 3; 
-                        mesh.position.lerp(new THREE.Vector3(x, y, z), 0.1);
+                        const y = Math.sin(time + i) * 3;
+                        _targetVec.set(x, y, z);
+                        mesh.position.lerp(_targetVec, lerpSpeed);
                         mesh.lookAt(camera.position);
-                        if (z > maxZ) { maxZ = z; bestIdx = i; }
-                        if (z > 5) { 
-                            const ds = 1.0 + (z / orbitR) * 0.8; 
-                            mesh.scale.lerp(new THREE.Vector3(ds, ds, ds), 0.1);
-                        } else {
-                            mesh.scale.lerp(new THREE.Vector3(0.6, 0.6, 0.6), 0.1);
-                        }
-                    });
-                    selectedIndex = bestIdx;
-                }
 
+                        if (z > maxZ) {
+                            maxZ = z;
+                            bestIdx = i;
+                        }
+                        const ds = (z > 5) ? (1.0 + (z / orbitR) * 0.8) : 0.6;
+                        _scaleVec.set(ds, ds, ds);
+                        mesh.scale.lerp(_scaleVec, lerpSpeed);
+                    });
+
+                    if (selectedIndex !== bestIdx) {
+                        selectedIndex = bestIdx;
+                        updateStatusPill();
+                    }
+                }
             } else if (state === 'PHOTO') {
+                titleMesh.visible = false;
+                starGroup.visible = false;
+                floorGlowMesh.visible = false;
                 loveMesh.visible = false;
+
                 if (photoMeshes.length > 0) {
                     const zoomScale = Math.min(4.8, (46 * Math.min(1, camera.aspect) * 0.82) / 8);
+                    _targetVec.set(0, 0, 60);
+                    _scaleVec.set(zoomScale, zoomScale, zoomScale);
+
                     photoMeshes.forEach((mesh, i) => {
                         if (i === selectedIndex) {
+                            upgradePhotoToFull(mesh);
                             mesh.visible = true;
-                            mesh.position.lerp(new THREE.Vector3(0, 0, 60), 0.1);
-                            mesh.scale.lerp(new THREE.Vector3(zoomScale, zoomScale, zoomScale), 0.1);
-                            mesh.lookAt(camera.position); mesh.rotation.z = 0;
+                            mesh.position.lerp(_targetVec, lerpSpeed);
+                            mesh.scale.lerp(_scaleVec, lerpSpeed);
+                            mesh.lookAt(camera.position);
+                            mesh.rotation.z = 0;
                         } else {
-                            mesh.scale.lerp(new THREE.Vector3(0,0,0), 0.1);
+                            mesh.scale.lerp(_zeroVec, lerpSpeed);
+                            if (mesh.scale.x < 0.02) mesh.visible = false;
                         }
                     });
                 }
             }
+
             renderer.render(scene, camera);
+        }
+
+        // ==========================================
+        // 9. UI BINDINGS, CONTROLS & MEDIAPIPE HANDS
+        // ==========================================
+        function setState(newState) {
+            if (!MODE_LABELS[newState]) return;
+            state = newState;
+            document.querySelectorAll('#control-dock [data-mode]').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.mode === newState);
+            });
+            updateStatusPill();
+        }
+
+        function stepPhoto(delta) {
+            if (photoMeshes.length === 0) return;
+            selectedIndex = (selectedIndex + delta + photoMeshes.length) % photoMeshes.length;
+            if (state === 'EXPLODE' && photoMeshes.length > 0) {
+                const angleStep = (Math.PI * 2) / photoMeshes.length;
+                const desiredAngle = -selectedIndex * angleStep;
+                manualRotOffset = desiredAngle - (handX - 0.5) * 4.0;
+            } else if (state !== 'PHOTO') {
+                setState('PHOTO');
+            }
+            updateStatusPill();
+        }
+
+        function updateStatusPill() {
+            const pill = document.getElementById('status-pill');
+            if (!pill) return;
+            const total = activeSource === 'custom' ? customPhotoRecords.length : defaultPhotoEntries.length;
+            const sourceLabel = activeSource === 'custom' ? 'ảnh của bạn' : 'ảnh có sẵn';
+            const modeLabel = MODE_LABELS[state] || state;
+            if ((state === 'PHOTO' || state === 'EXPLODE') && total > 0) {
+                pill.textContent = `${modeLabel} • Ảnh ${selectedIndex + 1}/${total} (${sourceLabel})`;
+            } else {
+                pill.textContent = `${modeLabel} • ${total} ${sourceLabel}`;
+            }
+        }
+
+        function updateSourceTabsUI() {
+            const btnDef = document.getElementById('btnUseDefault');
+            const btnCus = document.getElementById('btnUseCustom');
+            const defBadge = document.getElementById('defaultCountBadge');
+            const cusBadge = document.getElementById('customCountBadge');
+
+            if (defBadge) defBadge.textContent = String(defaultPhotoEntries.length);
+            if (cusBadge) cusBadge.textContent = String(customPhotoRecords.length);
+            if (btnDef) btnDef.classList.toggle('active', activeSource === 'default');
+            if (btnCus) btnCus.classList.toggle('active', activeSource === 'custom');
+
+            renderCustomThumbStrip();
+        }
+
+        function renderCustomThumbStrip() {
+            const bar = document.getElementById('custom-preview-bar');
+            const listEl = document.getElementById('custom-thumbs');
+            if (!bar || !listEl) return;
+
+            listEl.innerHTML = '';
+            if (customPhotoRecords.length === 0) {
+                bar.classList.remove('visible');
+                return;
+            }
+
+            bar.classList.add('visible');
+            customPhotoRecords.forEach((rec) => {
+                const wrap = document.createElement('div');
+                wrap.className = 'thumb-item';
+
+                const img = document.createElement('img');
+                img.alt = rec.name || 'photo';
+                const previewBlob = rec.thumbBlob || rec.fullBlob;
+                if (previewBlob) {
+                    const url = URL.createObjectURL(previewBlob);
+                    img.src = url;
+                    img.onload = () => URL.revokeObjectURL(url);
+                }
+
+                const rm = document.createElement('button');
+                rm.type = 'button';
+                rm.className = 'thumb-remove';
+                rm.title = 'Xóa ảnh này';
+                rm.textContent = '×';
+                rm.addEventListener('click', () => removeCustomPhoto(rec.id));
+
+                wrap.appendChild(img);
+                wrap.appendChild(rm);
+                listEl.appendChild(wrap);
+            });
+        }
+
+        function setImportStatus(message, isWarn = false) {
+            const el = document.getElementById('import-status');
+            if (!el) return;
+            if (!message) {
+                el.textContent = '';
+                el.classList.remove('visible', 'warn');
+                return;
+            }
+            el.textContent = message;
+            el.classList.add('visible');
+            el.classList.toggle('warn', Boolean(isWarn));
+        }
+
+        async function removeCustomPhoto(id) {
+            customPhotoRecords = customPhotoRecords.filter(r => r.id !== id);
+            await LocalPhotoCache.deletePhoto(id);
+            if (customPhotoRecords.length === 0) {
+                await LocalPhotoCache.setPref('photoSource', 'default');
+                applyPhotoSource('default');
+                setImportStatus('Đã xóa hết ảnh cá nhân, đang dùng lại ảnh có sẵn.');
+            } else {
+                applyPhotoSource('custom');
+            }
+        }
+
+        async function clearCustomCache() {
+            customPhotoRecords = [];
+            await LocalPhotoCache.clearPhotos();
+            await LocalPhotoCache.setPref('photoSource', 'default');
+            applyPhotoSource('default');
+            setImportStatus('Đã xóa sạch ảnh khỏi cache trình duyệt.');
+        }
+
+        async function handleImportedFiles(fileList) {
+            const files = Array.from(fileList || []);
+            if (files.length === 0) return;
+
+            const remaining = MAX_CUSTOM_PHOTOS - customPhotoRecords.length;
+            if (remaining <= 0) {
+                setImportStatus(`Đã đạt tối đa ${MAX_CUSTOM_PHOTOS} ảnh. Hãy xóa bớt ảnh trước khi thêm mới.`, true);
+                return;
+            }
+
+            const batch = files.slice(0, remaining);
+            const newlyAdded = [];
+            const skipped = [];
+
+            for (let i = 0; i < batch.length; i++) {
+                const file = batch[i];
+                setImportStatus(`Đang xử lý ảnh ${i + 1}/${batch.length}...`);
+                try {
+                    const rec = await processImportedFile(file);
+                    newlyAdded.push(rec);
+                } catch (_) {
+                    skipped.push(file.name || `file-${i + 1}`);
+                }
+            }
+
+            if (newlyAdded.length > 0) {
+                customPhotoRecords = customPhotoRecords.concat(newlyAdded);
+                await LocalPhotoCache.savePhotos(newlyAdded);
+                await LocalPhotoCache.setPref('photoSource', 'custom');
+                applyPhotoSource('custom');
+            }
+
+            const overflowCount = files.length - batch.length;
+            const notes = [];
+            if (newlyAdded.length > 0) {
+                const storageNote = LocalPhotoCache.isPersistent()
+                    ? 'đã lưu vào cache cục bộ trên máy bạn'
+                    : 'đang dùng trong bộ nhớ phiên hiện tại';
+                notes.push(`Đã nạp ${newlyAdded.length} ảnh (${storageNote}).`);
+            }
+            if (skipped.length > 0) {
+                notes.push(`Bỏ qua ${skipped.length} tệp không hỗ trợ/lỗi: ${skipped.slice(0, 3).join(', ')}${skipped.length > 3 ? '...' : ''}.`);
+            }
+            if (overflowCount > 0) {
+                notes.push(`Đã bỏ qua ${overflowCount} ảnh do vượt giới hạn ${MAX_CUSTOM_PHOTOS} ảnh.`);
+            }
+            setImportStatus(notes.join(' '), skipped.length > 0 || overflowCount > 0 || newlyAdded.length === 0);
+        }
+
+        function openCustomizePanel() {
+            const panel = document.getElementById('customize-panel');
+            const dock = document.getElementById('control-dock');
+            if (panel) panel.classList.remove('hidden');
+            if (dock) dock.classList.add('hidden');
+        }
+
+        function closeCustomizePanel() {
+            const panel = document.getElementById('customize-panel');
+            const dock = document.getElementById('control-dock');
+            if (panel) panel.classList.add('hidden');
+            if (dock) dock.classList.remove('hidden');
+        }
+
+        function updateMusicButtonUI() {
+            const btn = document.getElementById('btnMusicToggle');
+            if (!btn) return;
+            btn.textContent = (!musicMuted && !bgMusic.paused) ? '🔊' : '🔇';
+        }
+
+        function toggleMusic() {
+            if (bgMusic.paused) {
+                musicMuted = false;
+                bgMusic.play().then(updateMusicButtonUI).catch(() => updateMusicButtonUI());
+            } else {
+                musicMuted = true;
+                bgMusic.pause();
+                updateMusicButtonUI();
+            }
         }
 
         function drawCameraPreview(canvas, ctx, img) {
@@ -601,7 +2437,7 @@
             const srcRatio = srcW / srcH;
             const targetRatio = Math.max(0.65, Math.min(1.78, srcRatio));
 
-            const maxSide = window.innerWidth < 600 ? 120 : 180;
+            const maxSide = window.innerWidth < 600 ? 112 : 168;
             const dispW = targetRatio >= 1 ? maxSide : Math.round(maxSide * targetRatio);
             const dispH = targetRatio >= 1 ? Math.round(maxSide / targetRatio) : maxSide;
 
@@ -629,49 +2465,25 @@
             ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
         }
 
-        function showCameraNotice() {
+        function showCameraNotice(msg) {
             const errEl = document.getElementById('error-log');
-            errEl.style.display = 'block';
-            errEl.innerText = "Không bật được camera — bạn vẫn có thể dùng phím 1/2/3/4 và di chuột để điều khiển.";
+            const textEl = document.getElementById('error-log-text');
+            if (!errEl || !textEl) return;
+            textEl.textContent = msg || 'Không bật được camera — bạn vẫn có thể dùng thanh nút bên dưới, phím 1–4 và di chuột để điều khiển.';
+            errEl.classList.add('visible');
         }
 
-        function attachFallbackControls() {
-            window.addEventListener('keydown', (e) => {
-                if (e.key === '1') state = 'TREE';
-                else if (e.key === '2') state = 'EXPLODE';
-                else if (e.key === '3') state = 'PHOTO';
-                else if (e.key === '4') state = 'HEART';
-            });
-
-            window.addEventListener('mousemove', (e) => {
-                if (!hasHand && window.innerWidth > 0) {
-                    handX = e.clientX / window.innerWidth;
-                }
-            });
-
-            window.addEventListener('touchmove', (e) => {
-                if (!hasHand && e.touches.length > 0 && window.innerWidth > 0) {
-                    handX = e.touches[0].clientX / window.innerWidth;
-                }
-            }, { passive: true });
-        }
-
-        function startSystem() {
-            if (started) return;
-            started = true;
-
-            document.getElementById('btnStart').style.display = 'none';
-            bgMusic.play().catch(e => console.log(e));
-            init3D();
-            attachFallbackControls();
+        function startCameraTracking() {
+            if (cameraStarted) return;
+            cameraStarted = true;
 
             const video = document.getElementsByClassName('input_video')[0];
             const canvas = document.getElementById('camera-preview');
             const ctx = canvas.getContext('2d');
-            
+
             try {
-                const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
-                hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+                const hands = new Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
+                hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.55, minTrackingConfidence: 0.55 });
 
                 hands.onResults(results => {
                     if (results.image) {
@@ -682,36 +2494,43 @@
                     hasHand = results.multiHandLandmarks.length > 0;
 
                     if (results.multiHandLandmarks.length === 2) {
-                        const h1 = results.multiHandLandmarks[0]; const h2 = results.multiHandLandmarks[1];
+                        const h1 = results.multiHandLandmarks[0];
+                        const h2 = results.multiHandLandmarks[1];
                         const distIndex = Math.hypot(h1[8].x - h2[8].x, h1[8].y - h2[8].y);
                         const distThumb = Math.hypot(h1[4].x - h2[4].x, h1[4].y - h2[4].y);
                         if (distIndex < 0.15 && distThumb < 0.15) {
-                            state = 'HEART'; return;
+                            if (state !== 'HEART') setState('HEART');
+                            return;
                         }
                     }
 
                     if (hasHand) {
                         const lm = results.multiHandLandmarks[0];
-                        handX = lm[9].x; 
-                        const tips = [8,12,16,20]; const wrist = lm[0];
-                        let openDist = 0; tips.forEach(i => openDist += Math.hypot(lm[i].x-wrist.x, lm[i].y-wrist.y));
-                        const avgDist = openDist / 4;
-                        const pinchDist = Math.hypot(lm[4].x-lm[8].x, lm[4].y-lm[8].y);
+                        handX = lm[9].x;
+                        const wrist = lm[0];
+                        const handScale = Math.max(0.08, Math.hypot(lm[9].x - wrist.x, lm[9].y - wrist.y));
+                        const tips = [8, 12, 16, 20];
+                        let openDist = 0;
+                        tips.forEach(i => { openDist += Math.hypot(lm[i].x - wrist.x, lm[i].y - wrist.y); });
+                        const normOpen = (openDist / 4) / handScale;
+                        const normPinch = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) / handScale;
 
-                        if (avgDist < 0.25) { 
-                            state = 'TREE'; 
-                        } else if (pinchDist < 0.05) {
-                            state = 'PHOTO'; 
-                        } else {
-                            state = 'EXPLODE'; 
+                        let nextState = 'EXPLODE';
+                        if (normOpen < 1.35) {
+                            nextState = 'TREE';
+                        } else if (normPinch < 0.36) {
+                            nextState = 'PHOTO';
                         }
+                        if (state !== nextState) setState(nextState);
                     } else if (hadHand) {
-                        state = 'TREE'; 
+                        if (state !== 'TREE') setState('TREE');
                     }
                 });
 
                 const cameraUtils = new Camera(video, {
-                    onFrame: async () => { await hands.send({image: video}); }, width: 640, height: 480
+                    onFrame: async () => { await hands.send({ image: video }); },
+                    width: 640,
+                    height: 480
                 });
                 const startPromise = cameraUtils.start();
                 if (startPromise && typeof startPromise.catch === 'function') {
@@ -726,9 +2545,215 @@
             }
         }
 
-        window.addEventListener('resize', () => {
-            if(camera) { camera.aspect = window.innerWidth/window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); }
-        });
+        function startSystem() {
+            if (!started) {
+                started = true;
+                const btnStart = document.getElementById('btnStart');
+                if (btnStart) btnStart.textContent = '✨ Tiếp tục tận hưởng ✨';
+            }
+            if (!musicMuted) {
+                bgMusic.play().then(updateMusicButtonUI).catch(() => updateMusicButtonUI());
+            }
+            closeCustomizePanel();
+            startCameraTracking();
+        }
+
+        function bindUIEvents() {
+            const btnStart = document.getElementById('btnStart');
+            if (btnStart) btnStart.addEventListener('click', startSystem);
+
+            const btnClosePanel = document.getElementById('btnClosePanel');
+            if (btnClosePanel) btnClosePanel.addEventListener('click', closeCustomizePanel);
+
+            const btnOpenCustomize = document.getElementById('btnOpenCustomize');
+            if (btnOpenCustomize) btnOpenCustomize.addEventListener('click', openCustomizePanel);
+
+            const btnCloseError = document.getElementById('btnCloseError');
+            if (btnCloseError) {
+                btnCloseError.addEventListener('click', () => {
+                    const errEl = document.getElementById('error-log');
+                    if (errEl) errEl.classList.remove('visible');
+                });
+            }
+
+            const btnUseDefault = document.getElementById('btnUseDefault');
+            if (btnUseDefault) {
+                btnUseDefault.addEventListener('click', async () => {
+                    await LocalPhotoCache.setPref('photoSource', 'default');
+                    applyPhotoSource('default');
+                    setImportStatus('');
+                });
+            }
+
+            const btnUseCustom = document.getElementById('btnUseCustom');
+            if (btnUseCustom) {
+                btnUseCustom.addEventListener('click', async () => {
+                    if (customPhotoRecords.length === 0) {
+                        const input = document.getElementById('photoFileInput');
+                        if (input) input.click();
+                        return;
+                    }
+                    await LocalPhotoCache.setPref('photoSource', 'custom');
+                    applyPhotoSource('custom');
+                });
+            }
+
+            const fileInput = document.getElementById('photoFileInput');
+            const btnPickFiles = document.getElementById('btnPickFiles');
+            if (btnPickFiles && fileInput) {
+                btnPickFiles.addEventListener('click', () => fileInput.click());
+            }
+            if (fileInput) {
+                fileInput.addEventListener('change', (e) => {
+                    handleImportedFiles(e.target.files);
+                    fileInput.value = '';
+                });
+            }
+
+            const dropZone = document.getElementById('drop-zone');
+            if (dropZone) {
+                ['dragenter', 'dragover'].forEach(evt => {
+                    dropZone.addEventListener(evt, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        dropZone.classList.add('drag-over');
+                    });
+                });
+                ['dragleave', 'drop'].forEach(evt => {
+                    dropZone.addEventListener(evt, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        dropZone.classList.remove('drag-over');
+                    });
+                });
+                dropZone.addEventListener('drop', (e) => {
+                    if (e.dataTransfer && e.dataTransfer.files) {
+                        handleImportedFiles(e.dataTransfer.files);
+                    }
+                });
+            }
+
+            const btnClearCache = document.getElementById('btnClearCache');
+            if (btnClearCache) btnClearCache.addEventListener('click', clearCustomCache);
+
+            const loveInput = document.getElementById('loveTextInput');
+            let loveSaveTimer = null;
+            if (loveInput) {
+                loveInput.addEventListener('input', () => {
+                    const val = loveInput.value;
+                    clearTimeout(loveSaveTimer);
+                    loveSaveTimer = setTimeout(async () => {
+                        const trimmed = val.trim();
+                        customLoveTextOverride = trimmed ? trimmed : null;
+                        if (trimmed) {
+                            await LocalPhotoCache.setPref('loveText', trimmed);
+                        } else {
+                            await LocalPhotoCache.deletePref('loveText');
+                        }
+                        if (loveMesh) {
+                            renderLoveTexture(trimmed || appConfig.loveText);
+                        }
+                    }, 120);
+                });
+            }
+
+            const btnResetLove = document.getElementById('btnResetLoveText');
+            if (btnResetLove) {
+                btnResetLove.addEventListener('click', async () => {
+                    customLoveTextOverride = null;
+                    if (loveInput) loveInput.value = '';
+                    await LocalPhotoCache.deletePref('loveText');
+                    if (loveMesh) {
+                        renderLoveTexture(appConfig.loveText);
+                    }
+                });
+            }
+
+            document.querySelectorAll('#control-dock [data-mode]').forEach(btn => {
+                btn.addEventListener('click', () => setState(btn.dataset.mode));
+            });
+
+            const btnPrev = document.getElementById('btnPrevPhoto');
+            if (btnPrev) btnPrev.addEventListener('click', () => stepPhoto(-1));
+
+            const btnNext = document.getElementById('btnNextPhoto');
+            if (btnNext) btnNext.addEventListener('click', () => stepPhoto(1));
+
+            const btnMusic = document.getElementById('btnMusicToggle');
+            if (btnMusic) btnMusic.addEventListener('click', toggleMusic);
+
+            window.addEventListener('keydown', (e) => {
+                const tag = e.target && e.target.tagName;
+                if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+                if (e.key === '1') setState('TREE');
+                else if (e.key === '2') setState('EXPLODE');
+                else if (e.key === '3') setState('PHOTO');
+                else if (e.key === '4') setState('HEART');
+                else if (e.key === 'ArrowLeft') stepPhoto(-1);
+                else if (e.key === 'ArrowRight') stepPhoto(1);
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!hasHand && window.innerWidth > 0) {
+                    handX = e.clientX / window.innerWidth;
+                }
+            });
+
+            window.addEventListener('touchmove', (e) => {
+                if (!hasHand && e.touches.length > 0 && window.innerWidth > 0) {
+                    handX = e.touches[0].clientX / window.innerWidth;
+                }
+            }, { passive: true });
+
+            window.addEventListener('resize', () => {
+                if (camera && renderer) {
+                    camera.aspect = window.innerWidth / window.innerHeight;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(window.innerWidth, window.innerHeight);
+                    const pr = Math.min(window.devicePixelRatio || 1, 2);
+                    renderer.setPixelRatio(pr);
+                    [groupPine, groupGarland, groupGold, groupRed, starfieldPoints, snowNearPoints, snowFarPoints].forEach(obj => {
+                        if (obj && obj.material && obj.material.uniforms && obj.material.uniforms.uPixelRatio) {
+                            obj.material.uniforms.uPixelRatio.value = pr;
+                        }
+                    });
+                }
+            });
+
+            document.addEventListener('visibilitychange', () => {
+                tabHidden = document.hidden;
+                if (!tabHidden) {
+                    clock.getDelta();
+                }
+            });
+        }
+
+        async function bootstrap() {
+            bindUIEvents();
+
+            const [, discoveredDefault, cachedPhotos, savedLove, savedSource] = await Promise.all([
+                loadAppConfig(),
+                discoverPhotos(),
+                LocalPhotoCache.loadAllPhotos(),
+                LocalPhotoCache.getPref('loveText'),
+                LocalPhotoCache.getPref('photoSource')
+            ]);
+
+            defaultPhotoEntries = discoveredDefault;
+            customPhotoRecords = cachedPhotos;
+
+            if (typeof savedLove === 'string' && savedLove.trim()) {
+                customLoveTextOverride = savedLove.trim();
+                const loveInput = document.getElementById('loveTextInput');
+                if (loveInput) loveInput.value = customLoveTextOverride;
+            }
+
+            activeSource = (savedSource === 'custom' && customPhotoRecords.length > 0) ? 'custom' : 'default';
+            updateSourceTabsUI();
+            init3D();
+        }
+
+        bootstrap();
     </script>
 </body>
 </html>

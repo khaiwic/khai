@@ -1,0 +1,43 @@
+{
+  "pageTitle": "Magic Christmas",
+  "titleText": "MERRY CHRISTMAS",
+  "loveText": "Khai dep trai",
+  "musicUrl": "./audio.mp3",
+  "musicVolume": 1.0,
+  "copyright": "© by vandiep",
+  "colors": {
+    "background": "#091529",
+    "backgroundTop": "#061022",
+    "backgroundMid": "#112240",
+    "backgroundGlow": "#3a1622",
+    "fog": "#0a172e",
+    "pine": "#1f8a4c",
+    "garland": "#ffe7a8",
+    "gold": "#FFD700",
+    "red": "#FF2E4C",
+    "gift": "#FFFFFF",
+    "snow": "#F4F8FF",
+    "titleFill": "#FFE082",
+    "titleShadow": "#C62828",
+    "loveFill": "#FF80AB",
+    "loveShadow": "#D81B60",
+    "photoBorder": "#FFD700"
+  },
+  "particles": {
+    "pineCount": 1400,
+    "garlandCount": 700,
+    "goldCount": 1800,
+    "redCount": 360,
+    "giftCount": 140,
+    "explodeRadius": 65,
+    "photoOrbitRadius": 25,
+    "treeHeight": 70,
+    "treeBaseRadius": 35
+  },
+  "snow": {
+    "enabled": true,
+    "nearCount": 180,
+    "farCount": 550,
+    "starCount": 220
+  }
+}
