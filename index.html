@@ -236,49 +236,61 @@
             transform: scale(1.05);
         }
 
-        /* Source Tabs */
-        .source-tabs {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 8px;
-            margin-bottom: 10px;
-        }
-
-        .tab-btn {
-            cursor: pointer;
-            padding: 9px 10px;
-            border-radius: 12px;
-            border: 1px solid rgba(246, 211, 139, 0.28);
-            background: rgba(255, 255, 255, 0.06);
-            color: var(--text-muted);
-            font-family: inherit;
+        /* Photo Section Header */
+        .photo-section-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
             font-size: 13px;
             font-weight: 700;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-            transition: all 0.2s ease;
-        }
-
-        .tab-btn:hover {
-            background: rgba(246, 211, 139, 0.12);
-            color: var(--text-main);
-        }
-
-        .tab-btn.active {
-            background: linear-gradient(135deg, rgba(183, 28, 28, 0.72), rgba(122, 22, 34, 0.88));
-            border-color: var(--gold);
             color: var(--gold-bright);
-            box-shadow: 0 4px 16px rgba(183, 28, 28, 0.35);
+            margin-bottom: 8px;
         }
 
         .count-badge {
-            padding: 1px 7px;
+            padding: 2px 9px;
             border-radius: 999px;
-            font-size: 11px;
-            background: rgba(0, 0, 0, 0.28);
+            font-size: 11.5px;
+            background: rgba(183, 28, 28, 0.45);
+            border: 1px solid rgba(246, 211, 139, 0.35);
             color: var(--gold-bright);
+        }
+
+        /* Empty Photos CTA */
+        #empty-photos-cta {
+            position: fixed;
+            left: 50%;
+            bottom: 86px;
+            transform: translateX(-50%);
+            z-index: 145;
+            cursor: pointer;
+            padding: 10px 18px;
+            border-radius: 999px;
+            border: 1px solid rgba(246, 211, 139, 0.55);
+            background: linear-gradient(135deg, rgba(162, 24, 34, 0.88), rgba(32, 16, 28, 0.9));
+            color: var(--gold-bright);
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), 0 0 20px rgba(246, 211, 139, 0.18);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            white-space: nowrap;
+            max-width: calc(100vw - 24px);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+
+        #empty-photos-cta:hover {
+            filter: brightness(1.08);
+            transform: translateX(-50%) translateY(-1px);
+        }
+
+        #empty-photos-cta.hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: translateX(-50%) translateY(10px);
         }
 
         /* Dropzone */
@@ -634,7 +646,7 @@
     <video class="input_video" playsinline autoplay muted style="display:none"></video>
     <canvas id="camera-preview"></canvas>
 
-    <div id="status-pill">🎄 Cây thông • Đang tải ảnh...</div>
+    <div id="status-pill">🎄 Cây thông • Chưa có ảnh</div>
 
     <div id="error-log">
         <span id="error-log-text"></span>
@@ -645,18 +657,14 @@
         <div class="panel-header">
             <div class="panel-title-wrap">
                 <div class="panel-title">🎄 Phép Màu Giáng Sinh ✨</div>
-                <div class="panel-subtitle">Tự chọn ảnh kỷ niệm & lời chúc Giáng sinh ấm áp của riêng bạn</div>
+                <div class="panel-subtitle">Import ảnh kỷ niệm từ máy & viết lời chúc Giáng sinh ấm áp của riêng bạn</div>
             </div>
             <button id="btnClosePanel" class="icon-btn" type="button" title="Thu gọn bảng tùy chỉnh" aria-label="Thu gọn">✕</button>
         </div>
 
-        <div class="source-tabs">
-            <button id="btnUseDefault" class="tab-btn active" type="button">
-                🎁 Ảnh có sẵn <span id="defaultCountBadge" class="count-badge">0</span>
-            </button>
-            <button id="btnUseCustom" class="tab-btn" type="button">
-                📸 Ảnh của bạn <span id="customCountBadge" class="count-badge">0</span>
-            </button>
+        <div class="photo-section-header">
+            <span>📸 Ảnh kỷ niệm của bạn</span>
+            <span id="customCountBadge" class="count-badge">0 ảnh</span>
         </div>
 
         <div id="drop-zone">
@@ -670,7 +678,7 @@
 
         <div id="custom-preview-bar">
             <div id="custom-thumbs"></div>
-            <button id="btnClearCache" class="btn-clear-cache" type="button">🗑 Xóa cache ảnh</button>
+            <button id="btnClearCache" class="btn-clear-cache" type="button">🗑 Xóa tất cả</button>
         </div>
 
         <div id="import-status"></div>
@@ -688,6 +696,8 @@
 
         <button id="btnStart" type="button">✨ BẮT ĐẦU PHÉP MÀU ✨</button>
     </section>
+
+    <button id="empty-photos-cta" class="hidden" type="button">📥 Chưa có ảnh — Bấm để import ảnh từ máy</button>
 
     <div id="control-dock" class="hidden">
         <div class="dock-bar">
@@ -769,11 +779,6 @@
         bgMusic.volume = appConfig.musicVolume;
         let musicMuted = false;
 
-        const GITHUB_OWNER = 'khaiwic';
-        const GITHUB_REPO = 'khai';
-        const PHOTOS_DIR = 'photos';
-        const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|avif)(\?.*)?$/i;
-
         const MAX_CUSTOM_PHOTOS = 24;
         const IMPORT_FULL_MAX = 1280;
         const IMPORT_THUMB_MAX = 512;
@@ -782,37 +787,6 @@
 
         const loader = new THREE.TextureLoader();
         loader.setCrossOrigin('anonymous');
-
-        function naturalSortNames(a, b) {
-            return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
-        }
-
-        function withVersion(path, hash) {
-            if (!path) return null;
-            if (!hash) return path;
-            const sep = path.includes('?') ? '&' : '?';
-            return `${path}${sep}v=${encodeURIComponent(hash)}`;
-        }
-
-        function normalizePhotoPath(rawPath) {
-            if (typeof rawPath !== 'string') return null;
-            const trimmed = rawPath.trim();
-            if (!trimmed) return null;
-            const [pathPart] = trimmed.split('?');
-            let clean = pathPart.replace(/^\.\//, '').replace(/^\/+/, '');
-            if (!clean) return null;
-            if (!clean.includes('/')) {
-                clean = `${PHOTOS_DIR}/${clean}`;
-            }
-            const encodedSegments = clean.split('/').filter(Boolean).map(seg => {
-                try {
-                    return encodeURIComponent(decodeURIComponent(seg));
-                } catch (_) {
-                    return encodeURIComponent(seg);
-                }
-            });
-            return `./${encodedSegments.join('/')}`;
-        }
 
         function applyStaticConfig() {
             document.title = appConfig.pageTitle || DEFAULT_CONFIG.pageTitle;
@@ -873,141 +847,6 @@
                 applyStaticConfig();
             }
             return appConfig;
-        }
-
-        function normalizeManifestItem(item, manifestVersion) {
-            if (typeof item === 'string') {
-                if (!IMAGE_EXT_RE.test(item)) return null;
-                const url = withVersion(normalizePhotoPath(item), manifestVersion);
-                if (!url) return null;
-                return {
-                    fullUrl: url,
-                    thumbUrl: url,
-                    originalUrl: url,
-                    fallbackUrl: null,
-                    width: null,
-                    height: null,
-                    caption: ''
-                };
-            }
-            if (!item || typeof item !== 'object') return null;
-            const ver = item.hash || manifestVersion || null;
-            const originalBase = normalizePhotoPath(
-                item.original || (item.name ? `./${PHOTOS_DIR}/${item.name}` : item.url)
-            );
-            const fullBase = normalizePhotoPath(item.url || item.original) || originalBase;
-            const thumbBase = normalizePhotoPath(item.thumb || item.url || item.original) || fullBase;
-            if (!fullBase) return null;
-            return {
-                fullUrl: withVersion(fullBase, ver),
-                thumbUrl: withVersion(thumbBase, ver),
-                originalUrl: withVersion(originalBase, ver),
-                fallbackUrl: null,
-                width: Number.isFinite(item.width) && item.width > 0 ? item.width : null,
-                height: Number.isFinite(item.height) && item.height > 0 ? item.height : null,
-                caption: typeof item.caption === 'string' ? item.caption : ''
-            };
-        }
-
-        async function loadPhotosManifest() {
-            try {
-                const res = await fetch('./photos.json', { cache: 'no-cache' });
-                if (!res.ok) return [];
-                const data = await res.json();
-                const manifestVersion = (data && !Array.isArray(data) && typeof data.version === 'string')
-                    ? data.version
-                    : null;
-                const list = Array.isArray(data) ? data : (data && Array.isArray(data.photos) ? data.photos : []);
-                if (!Array.isArray(list)) return [];
-                return list
-                    .map(item => normalizeManifestItem(item, manifestVersion))
-                    .filter(Boolean);
-            } catch (err) {
-                console.warn('photos.json load failed:', err);
-                return [];
-            }
-        }
-
-        async function discoverPhotos() {
-            const manifestEntries = await loadPhotosManifest();
-            if (manifestEntries.length > 0) {
-                return manifestEntries;
-            }
-
-            if (!location.hostname.endsWith('github.io')) {
-                try {
-                    const res = await fetch(`./${PHOTOS_DIR}/`, { cache: 'no-cache' });
-                    if (res.ok) {
-                        const html = await res.text();
-                        const doc = new DOMParser().parseFromString(html, 'text/html');
-                        const seen = new Set();
-                        const names = [];
-                        doc.querySelectorAll('a[href]').forEach(a => {
-                            let href = a.getAttribute('href') || '';
-                            href = href.split('#')[0].split('?')[0];
-                            if (!href || href === '../' || href === './' || href.endsWith('/')) return;
-                            const segments = href.replace(/^\.\//, '').split('/').filter(Boolean);
-                            const rawName = segments[segments.length - 1];
-                            if (!rawName) return;
-                            let decodedName = rawName;
-                            try { decodedName = decodeURIComponent(rawName); } catch (_) {}
-                            if (IMAGE_EXT_RE.test(decodedName) && !seen.has(decodedName)) {
-                                seen.add(decodedName);
-                                names.push(decodedName);
-                            }
-                        });
-                        names.sort(naturalSortNames);
-                        if (names.length > 0) {
-                            return names.map(name => {
-                                const url = `./${PHOTOS_DIR}/${encodeURIComponent(name)}`;
-                                return {
-                                    fullUrl: url,
-                                    thumbUrl: url,
-                                    originalUrl: url,
-                                    fallbackUrl: null,
-                                    width: null,
-                                    height: null,
-                                    caption: ''
-                                };
-                            });
-                        }
-                    }
-                } catch (err) {
-                    console.warn('Local directory listing photo discovery failed:', err);
-                }
-            }
-
-            if (location.hostname.endsWith('github.io')) {
-                try {
-                    const apiUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${PHOTOS_DIR}`;
-                    const res = await fetch(apiUrl, { cache: 'no-cache' });
-                    if (res.ok) {
-                        const items = await res.json();
-                        if (Array.isArray(items)) {
-                            const entries = items
-                                .filter(item => item && item.type === 'file' && IMAGE_EXT_RE.test(item.name))
-                                .sort((a, b) => naturalSortNames(a.name, b.name))
-                                .map(item => {
-                                    const url = `./${PHOTOS_DIR}/${encodeURIComponent(item.name)}`;
-                                    return {
-                                        fullUrl: url,
-                                        thumbUrl: url,
-                                        originalUrl: url,
-                                        fallbackUrl: item.download_url || null,
-                                        width: null,
-                                        height: null,
-                                        caption: ''
-                                    };
-                                });
-                            if (entries.length > 0) return entries;
-                        }
-                    }
-                } catch (err) {
-                    console.warn('GitHub API fallback photo discovery failed:', err);
-                }
-            }
-
-            return [];
         }
 
         // ==========================================
@@ -1256,9 +1095,7 @@
         let currentLoveText = DEFAULT_CONFIG.loveText;
         let customLoveTextOverride = null;
 
-        let defaultPhotoEntries = [];
         let customPhotoRecords = [];
-        let activeSource = 'default';
 
         let state = 'TREE';
         let selectedIndex = 0;
@@ -1816,14 +1653,15 @@
             activeBlobUrls = [];
         }
 
-        function setActivePhotos(entries) {
+        function setActiveCustomPhotos(records) {
             clearPhotoMeshes();
-            if (!scene || !Array.isArray(entries) || entries.length === 0) {
+            if (!scene || !Array.isArray(records) || records.length === 0) {
                 selectedIndex = 0;
                 updateStatusPill();
                 return;
             }
 
+            const entries = buildEntriesFromCustomRecords(records);
             photoBorderMaterial = new THREE.MeshBasicMaterial({
                 color: new THREE.Color(appConfig.colors.photoBorder || '#FFD700')
             });
@@ -1884,16 +1722,9 @@
             });
         }
 
-        function applyPhotoSource(source) {
-            if (source === 'custom' && customPhotoRecords.length > 0) {
-                activeSource = 'custom';
-                const entries = buildEntriesFromCustomRecords(customPhotoRecords);
-                setActivePhotos(entries);
-            } else {
-                activeSource = 'default';
-                setActivePhotos(defaultPhotoEntries);
-            }
-            updateSourceTabsUI();
+        function syncCustomPhotosToScene() {
+            setActiveCustomPhotos(customPhotoRecords);
+            updateCustomPhotosUI();
         }
 
         // ==========================================
@@ -2055,7 +1886,7 @@
             groupGift = createTreeParticleSystem('gift', Math.round((CONFIG.giftCount || 140) * densityScale), 3.0);
 
             createDecorations();
-            applyPhotoSource(activeSource);
+            syncCustomPhotosToScene();
             animate();
         }
 
@@ -2238,10 +2069,15 @@
                 btn.classList.toggle('active', btn.dataset.mode === newState);
             });
             updateStatusPill();
+            updateEmptyPhotosCTA();
         }
 
         function stepPhoto(delta) {
-            if (photoMeshes.length === 0) return;
+            if (photoMeshes.length === 0) {
+                openCustomizePanel();
+                setImportStatus('Hãy chọn ít nhất 1 ảnh của bạn để xem nhé!', true);
+                return;
+            }
             selectedIndex = (selectedIndex + delta + photoMeshes.length) % photoMeshes.length;
             if (state === 'EXPLODE' && photoMeshes.length > 0) {
                 const angleStep = (Math.PI * 2) / photoMeshes.length;
@@ -2253,31 +2089,36 @@
             updateStatusPill();
         }
 
+        function updateEmptyPhotosCTA() {
+            const cta = document.getElementById('empty-photos-cta');
+            const panel = document.getElementById('customize-panel');
+            if (!cta || !panel) return;
+            const shouldShow = customPhotoRecords.length === 0 &&
+                (state === 'EXPLODE' || state === 'PHOTO') &&
+                panel.classList.contains('hidden');
+            cta.classList.toggle('hidden', !shouldShow);
+        }
+
         function updateStatusPill() {
             const pill = document.getElementById('status-pill');
             if (!pill) return;
-            const total = activeSource === 'custom' ? customPhotoRecords.length : defaultPhotoEntries.length;
-            const sourceLabel = activeSource === 'custom' ? 'ảnh của bạn' : 'ảnh có sẵn';
+            const total = customPhotoRecords.length;
             const modeLabel = MODE_LABELS[state] || state;
-            if ((state === 'PHOTO' || state === 'EXPLODE') && total > 0) {
-                pill.textContent = `${modeLabel} • Ảnh ${selectedIndex + 1}/${total} (${sourceLabel})`;
+            if (total === 0) {
+                pill.textContent = `${modeLabel} • Chưa có ảnh`;
+            } else if (state === 'PHOTO' || state === 'EXPLODE') {
+                pill.textContent = `${modeLabel} • Ảnh ${selectedIndex + 1}/${total} (ảnh của bạn)`;
             } else {
-                pill.textContent = `${modeLabel} • ${total} ${sourceLabel}`;
+                pill.textContent = `${modeLabel} • ${total} ảnh của bạn`;
             }
         }
 
-        function updateSourceTabsUI() {
-            const btnDef = document.getElementById('btnUseDefault');
-            const btnCus = document.getElementById('btnUseCustom');
-            const defBadge = document.getElementById('defaultCountBadge');
+        function updateCustomPhotosUI() {
             const cusBadge = document.getElementById('customCountBadge');
-
-            if (defBadge) defBadge.textContent = String(defaultPhotoEntries.length);
-            if (cusBadge) cusBadge.textContent = String(customPhotoRecords.length);
-            if (btnDef) btnDef.classList.toggle('active', activeSource === 'default');
-            if (btnCus) btnCus.classList.toggle('active', activeSource === 'custom');
-
+            if (cusBadge) cusBadge.textContent = `${customPhotoRecords.length} ảnh`;
             renderCustomThumbStrip();
+            updateStatusPill();
+            updateEmptyPhotosCTA();
         }
 
         function renderCustomThumbStrip() {
@@ -2334,20 +2175,16 @@
         async function removeCustomPhoto(id) {
             customPhotoRecords = customPhotoRecords.filter(r => r.id !== id);
             await LocalPhotoCache.deletePhoto(id);
+            syncCustomPhotosToScene();
             if (customPhotoRecords.length === 0) {
-                await LocalPhotoCache.setPref('photoSource', 'default');
-                applyPhotoSource('default');
-                setImportStatus('Đã xóa hết ảnh cá nhân, đang dùng lại ảnh có sẵn.');
-            } else {
-                applyPhotoSource('custom');
+                setImportStatus('Đã xóa hết ảnh. Bạn có thể chọn ảnh mới bất cứ lúc nào.');
             }
         }
 
         async function clearCustomCache() {
             customPhotoRecords = [];
             await LocalPhotoCache.clearPhotos();
-            await LocalPhotoCache.setPref('photoSource', 'default');
-            applyPhotoSource('default');
+            syncCustomPhotosToScene();
             setImportStatus('Đã xóa sạch ảnh khỏi cache trình duyệt.');
         }
 
@@ -2379,8 +2216,7 @@
             if (newlyAdded.length > 0) {
                 customPhotoRecords = customPhotoRecords.concat(newlyAdded);
                 await LocalPhotoCache.savePhotos(newlyAdded);
-                await LocalPhotoCache.setPref('photoSource', 'custom');
-                applyPhotoSource('custom');
+                syncCustomPhotosToScene();
             }
 
             const overflowCount = files.length - batch.length;
@@ -2405,6 +2241,7 @@
             const dock = document.getElementById('control-dock');
             if (panel) panel.classList.remove('hidden');
             if (dock) dock.classList.add('hidden');
+            updateEmptyPhotosCTA();
         }
 
         function closeCustomizePanel() {
@@ -2412,6 +2249,7 @@
             const dock = document.getElementById('control-dock');
             if (panel) panel.classList.add('hidden');
             if (dock) dock.classList.remove('hidden');
+            updateEmptyPhotosCTA();
         }
 
         function updateMusicButtonUI() {
@@ -2568,33 +2406,14 @@
             const btnOpenCustomize = document.getElementById('btnOpenCustomize');
             if (btnOpenCustomize) btnOpenCustomize.addEventListener('click', openCustomizePanel);
 
+            const emptyCta = document.getElementById('empty-photos-cta');
+            if (emptyCta) emptyCta.addEventListener('click', openCustomizePanel);
+
             const btnCloseError = document.getElementById('btnCloseError');
             if (btnCloseError) {
                 btnCloseError.addEventListener('click', () => {
                     const errEl = document.getElementById('error-log');
                     if (errEl) errEl.classList.remove('visible');
-                });
-            }
-
-            const btnUseDefault = document.getElementById('btnUseDefault');
-            if (btnUseDefault) {
-                btnUseDefault.addEventListener('click', async () => {
-                    await LocalPhotoCache.setPref('photoSource', 'default');
-                    applyPhotoSource('default');
-                    setImportStatus('');
-                });
-            }
-
-            const btnUseCustom = document.getElementById('btnUseCustom');
-            if (btnUseCustom) {
-                btnUseCustom.addEventListener('click', async () => {
-                    if (customPhotoRecords.length === 0) {
-                        const input = document.getElementById('photoFileInput');
-                        if (input) input.click();
-                        return;
-                    }
-                    await LocalPhotoCache.setPref('photoSource', 'custom');
-                    applyPhotoSource('custom');
                 });
             }
 
@@ -2731,15 +2550,12 @@
         async function bootstrap() {
             bindUIEvents();
 
-            const [, discoveredDefault, cachedPhotos, savedLove, savedSource] = await Promise.all([
+            const [, cachedPhotos, savedLove] = await Promise.all([
                 loadAppConfig(),
-                discoverPhotos(),
                 LocalPhotoCache.loadAllPhotos(),
-                LocalPhotoCache.getPref('loveText'),
-                LocalPhotoCache.getPref('photoSource')
+                LocalPhotoCache.getPref('loveText')
             ]);
 
-            defaultPhotoEntries = discoveredDefault;
             customPhotoRecords = cachedPhotos;
 
             if (typeof savedLove === 'string' && savedLove.trim()) {
@@ -2748,8 +2564,7 @@
                 if (loveInput) loveInput.value = customLoveTextOverride;
             }
 
-            activeSource = (savedSource === 'custom' && customPhotoRecords.length > 0) ? 'custom' : 'default';
-            updateSourceTabsUI();
+            updateCustomPhotosUI();
             init3D();
         }
 
